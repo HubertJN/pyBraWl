@@ -75,27 +75,24 @@ def annealing(species, energy, rng, model, beta_r, n_burn, n_samples, observable
 
 
 def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.0,
-                log_f_fin=1e-5, flat=0.8, check_every=100, max_sweeps=10**8, progress=True,
-                one_over_t=False, all_visited=False):
+                log_f_fin=1e-5, check_every=100, max_sweeps=10**8, progress=True):
     """Estimate ln g(E), the log density of states, by Wang-Landau.
 
     Returns (ln_g, sweeps, log_f): ln_g on bins centred on e_min + b * bin_width, and the
-    sweep count and new log f at each halving and at the last sweep. Every `check_every`
-    sweeps the histogram is tested for flatness over every bin visited so far (smallest
-    count above `flat` times the mean); if flat it is reset and log f halves. Stops when
-    log f falls below log_f_fin, or warns and stops after max_sweeps. ln_g is fixed up to a
+    sweep count and new log f at each halving and at the last sweep. ln_g is fixed up to a
     constant, shifted so its smallest entry is 0, and is -inf on bins never visited.
     `species` is changed in place.
 
-    With `one_over_t`, once log f falls below N_E / t, where t is the number of moves so
-    far and N_E the number of bins visited, it is set to N_E / t after every sweep and the
-    histogram is no longer checked. The error then keeps falling instead of freezing, and
-    the cost is fixed: N_E / log_f_fin moves, or max_sweeps without a warning.
-
-    With `all_visited`, the check every `check_every` sweeps instead halves log f when every
-    bin known at the previous check has been visited since the last halving (Belardinelli
-    and Pereyra's rule); `flat` is then ignored. Bins found during an interval must be
-    revisited after the next halving, so the first halving needs at least two checks.
+    The schedule is Belardinelli and Pereyra's: Wang-Landau with the 1/t switch, and no
+    flatness test. At first, every `check_every` sweeps, log f halves (and the histogram is
+    reset) if every bin known at the previous check has been visited since the last
+    halving. Bins found during an interval must be revisited after the next halving, so the
+    first halving needs at least two checks. Once log f falls below N_E / t, where t is the
+    number of moves so far and N_E the number of bins visited, it is set to N_E / t after
+    every sweep and the histogram is no longer checked. The error then keeps falling instead
+    of freezing, and the cost is fixed: the run stops when log f falls below log_f_fin,
+    after N_E / log_f_fin moves, or at max_sweeps. It warns only if it reaches max_sweeps
+    before the 1/t stage.
 
     Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001); 1/t: Belardinelli and Pereyra,
     J. Chem. Phys. 127, 184105 (2007).
@@ -124,16 +121,14 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
                 if n_sweeps % check_every == 0:
                     bar.set_postfix(log_f=log_f)
             elif n_sweeps % check_every == 0:
-                if all_visited:
-                    ready = seen.any() and hist[seen].min() > 0
-                    seen |= hist > 0
-                else:
-                    seen |= hist > 0
-                    ready = hist[seen].min() > flat * hist[seen].mean()
+                # Ready once every bin known at the previous check has been visited since
+                # the last halving; then add the bins found since.
+                ready = seen.any() and hist[seen].min() > 0
+                seen |= hist > 0
                 if ready:
                     hist[:] = 0
                     log_f /= 2.0
-                    if one_over_t and log_f < seen.sum() / n_moves:
+                    if log_f < seen.sum() / n_moves:
                         in_one_over_t = True
                         log_f = seen.sum() / n_moves
                     halving_sweeps.append(n_sweeps)
@@ -154,13 +149,13 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
 
 
 def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, ln_g=None,
-                        n_burn=1000, n_samples=10000, log_f_fin=1e-5, flat=0.8,
+                        n_burn=1000, n_samples=10000, log_f_fin=1e-5,
                         check_every=100, observables=None, progress=True):
     """Return a flat-histogram (multicanonical) trajectory, one sample per sweep.
 
     Wang-Landau sweeps with ln_g held fixed, so every energy is visited about equally
     often. If `ln_g` is None it is first estimated by `wang_landau` on a copy of `species`,
-    with the same rng, log_f_fin, flat and check_every. Bins with ln_g = -inf are never
+    with the same rng, log_f_fin and check_every. Bins with ln_g = -inf are never
     entered. A configuration is sampled with probability proportional to 1 / g(E), so the
     `ln_g` column holds ln g at each sample's energy, and a Boltzmann average at any beta
     is the average weighted by exp(-beta E + ln_g). `species` is changed in place.
@@ -168,7 +163,7 @@ def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, l
     if ln_g is None:
         ln_g, _, _ = wang_landau(
             species.copy(), energy, rng, model, e_min, bin_width, n_bins,
-            log_f_fin=log_f_fin, flat=flat, check_every=check_every, progress=progress
+            log_f_fin=log_f_fin, check_every=check_every, progress=progress
         )
     # A move into a bin with ln_g = +inf has acceptance exp(-inf) = 0: unvisited bins
     # stay unvisited. With -inf the walker would enter them and never leave.

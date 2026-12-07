@@ -1,5 +1,10 @@
 # pyBraWl
 
+> **Work in progress.** pyBraWl is a successor to
+> [BraWl](https://github.com/ChrisWoodgate/BraWl), the Fortran package for lattice-based
+> simulations of alloys with a Bragg-Williams Hamiltonian. It is under active development:
+> features are incomplete and the interface may change.
+
 Wang-Landau sampling of lattice alloys whose internal energy is a Bragg-Williams (pair
 interaction) Hamiltonian, written in Python with numba kernels. Simulated annealing is
 included for preparing configurations and estimating energy ranges.

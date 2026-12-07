@@ -167,18 +167,17 @@ def test_annealing_matches_enumeration():
 
 
 def test_wang_landau_matches_enumeration():
-    """Wang-Landau finds exactly the occupied energy levels, and ln g on them matches the
-    exact count of states within 0.1."""
+    """Wang-Landau with default settings, run until log f reaches log_f_fin under 1/t,
+    finds exactly the occupied energy levels, and ln g on them matches the exact count of
+    states within 0.1; over 20 seeds the worst error is ~0.05."""
     shells, mdl, rng, species, energy = ising_flip_model()
     energies = all_energies(shells)
     levels, counts = np.unique(energies, return_counts=True)
     e_min, bin_width = levels[0], np.diff(levels).min()
     n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
 
-    # Long stages: with short ones the error stops falling with log f, near 0.15 here.
     ln_g, _, _ = callers.wang_landau(
-        species, energy, rng, mdl, e_min, bin_width, n_bins, log_f_fin=1e-4, flat=0.9,
-        check_every=10_000, progress=False
+        species, energy, rng, mdl, e_min, bin_width, n_bins, progress=False
     )
 
     exact = np.full(n_bins, -np.inf)
@@ -193,7 +192,7 @@ def test_wang_landau_matches_enumeration():
 
 def test_wang_landau_one_over_t_matches_enumeration_at_fixed_cost():
     """With 1/t and default settings, Wang-Landau runs exactly max_sweeps sweeps and ln g
-    matches the exact counts within 0.1; over 20 seeds the worst error is ~0.07."""
+    matches the exact counts within 0.1; over 20 seeds the worst error is ~0.09."""
     shells, mdl, rng, species, energy = ising_flip_model()
     energies = all_energies(shells)
     levels, counts = np.unique(energies, return_counts=True)
@@ -201,8 +200,8 @@ def test_wang_landau_one_over_t_matches_enumeration_at_fixed_cost():
     n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
 
     ln_g, sweeps_done, _ = callers.wang_landau(
-        species, energy, rng, mdl, e_min, bin_width, n_bins, one_over_t=True,
-        max_sweeps=20_000, progress=False
+        species, energy, rng, mdl, e_min, bin_width, n_bins, max_sweeps=20_000,
+        progress=False
     )
 
     assert sweeps_done[-1] == 20_000
