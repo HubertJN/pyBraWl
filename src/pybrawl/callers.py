@@ -3,13 +3,16 @@
 metropolis           Metropolis trajectory at one beta, one sample per sweep
 annealing            Metropolis down a ladder of betas, hottest first, one sample per sweep
 wang_landau          density of states by Wang-Landau, halving log f to log_f_fin
+wang_landau_parallel the same with several walkers sharing ln g, merged in rounds
 wang_landau_sampler  flat-histogram trajectory with ln g fixed, one sample per sweep
 
 The trajectories are DataFrames with an `energy` column and one column per entry of
 `observables`, a dict of name -> function(species) -> number evaluated at each sample.
 """
 
+import os
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -146,6 +149,94 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
     ln_g[seen] -= ln_g[seen].min()
     ln_g[~seen] = -np.inf
     return ln_g, np.array(halving_sweeps), np.array(halving_log_f)
+
+
+def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0,
+                         log_f_fin=1e-5, check_every=10, sync_every=100, max_sweeps=10**8,
+                         n_threads=None, progress=True):
+    """Wang-Landau with several walkers sharing one ln g, run in parallel threads.
+
+    `starts` holds one (species, energy) per walker (copied). Walkers run in rounds on
+    copies of ln g; after each round their histograms are summed into the shared ln g.
+    Rounds are check_every sweeps, then sync_every after the 1/t switch: short rounds
+    while log f is large stop walkers overshooting a shared bin. The schedule is that of
+    `wang_landau` on the combined statistics. Sweep counts are per walker. The result
+    depends only on the seed, not on n_threads.
+
+    Returns (ln_g, sweeps, log_f, walkers), walkers being the final (species, energy).
+    """
+    walkers = [(species.copy(), energy) for species, energy in starts]
+    rngs = rng.spawn(len(walkers))
+    n_moves_per_sweep = len(walkers) * model.n_sites
+    if n_threads is None:
+        n_threads = min(len(walkers), os.cpu_count() or 1)
+
+    ln_g = np.zeros(n_bins)
+    hist = np.zeros(n_bins, dtype=np.int64)
+    seen = np.zeros(n_bins, dtype=bool)
+    log_f = log_f0
+    n_moves = 0
+    in_one_over_t = False
+
+    def run_walker(w, n):
+        """Run walker w for n sweeps on a copy of ln g; return (energy, its histogram)."""
+        species, energy = walkers[w]
+        local_hist = np.zeros(n_bins, dtype=np.int64)
+        energy, _ = sweeps.wang_landau(
+            species, energy, rngs[w], model, ln_g.copy(), local_hist, log_f, e_min,
+            bin_width, n_sweeps=n
+        )
+        return energy, local_hist
+
+    halving_sweeps, halving_log_f = [], []
+    n_sweeps = 0
+    with (ThreadPoolExecutor(max_workers=n_threads) as pool,
+          tqdm(total=max_sweeps, disable=not progress, postfix={"log_f": log_f}) as bar):
+        while log_f > log_f_fin and n_sweeps < max_sweeps:
+            n = min(sync_every if in_one_over_t else check_every, max_sweeps - n_sweeps)
+            results = list(pool.map(run_walker, range(len(walkers)), [n] * len(walkers)))
+
+            # Merge in walker order, so the sum does not depend on which thread ran what.
+            round_hist = np.zeros(n_bins, dtype=np.int64)
+            for w, (energy, local_hist) in enumerate(results):
+                walkers[w] = (walkers[w][0], energy)
+                round_hist += local_hist
+            ln_g += log_f * round_hist
+            hist += round_hist
+            n_sweeps += n
+            n_moves += n * n_moves_per_sweep
+            bar.update(n)
+
+            if in_one_over_t:
+                seen |= hist > 0
+                log_f = seen.sum() / n_moves
+                bar.set_postfix(log_f=log_f)
+            else:
+                # Ready once every bin known at the previous check has been visited since
+                # the last halving; then add the bins found since.
+                ready = seen.any() and hist[seen].min() > 0
+                seen |= hist > 0
+                if ready:
+                    hist[:] = 0
+                    log_f /= 2.0
+                    if log_f < seen.sum() / n_moves:
+                        in_one_over_t = True
+                        log_f = seen.sum() / n_moves
+                    halving_sweeps.append(n_sweeps)
+                    halving_log_f.append(log_f)
+                    bar.set_postfix(log_f=log_f)
+
+    if log_f > log_f_fin and not in_one_over_t:
+        warnings.warn(f"stopped after {max_sweeps} sweeps with log f = {log_f}, above "
+                      f"log_f_fin = {log_f_fin}", stacklevel=2)
+    if not halving_sweeps or halving_sweeps[-1] != n_sweeps:
+        halving_sweeps.append(n_sweeps)
+        halving_log_f.append(log_f)
+
+    seen |= hist > 0
+    ln_g[seen] -= ln_g[seen].min()
+    ln_g[~seen] = -np.inf
+    return ln_g, np.array(halving_sweeps), np.array(halving_log_f), walkers
 
 
 def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, ln_g=None,

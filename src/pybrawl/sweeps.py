@@ -125,7 +125,8 @@ def wang_landau_kernel(model):
 
 @functools.cache
 def _wang_landau_kernel(move, delta_fn, is_flip):
-    @njit
+    # nogil lets walkers in separate threads run the kernel at the same time.
+    @njit(nogil=True)
     def kernel(species, neighbours, shell_of_column, V, energy, ln_g, hist, log_f, e_min,
                bin_width, sites, u, log_u, move_neighbours, n_species):
         """Propose and test one Wang-Landau move per entry of `sites`; return

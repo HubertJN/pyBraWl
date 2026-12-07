@@ -244,3 +244,65 @@ def test_wang_landau_sampler_matches_enumeration():
     assert abs(mc_mean - exact) < 4 * std_error, (
         f"exact {exact:.4f}, reweighted {mc_mean:.4f} +- {std_error:.4f}"
     )
+
+
+def test_wang_landau_parallel_matches_enumeration():
+    """Four walkers sharing ln g, with default settings run until log f reaches log_f_fin,
+    find exactly the occupied energy levels, and ln g on them matches the exact count of
+    states within 0.1; over 20 seeds the worst error is ~0.04."""
+    shells, mdl, rng, species, energy = ising_flip_model()
+    energies = all_energies(shells)
+    levels, counts = np.unique(energies, return_counts=True)
+    e_min, bin_width = levels[0], np.diff(levels).min()
+    n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
+
+    ln_g, _, _, _ = callers.wang_landau_parallel(
+        [(species, energy)] * 4, rng, mdl, e_min, bin_width, n_bins, progress=False
+    )
+
+    exact = np.full(n_bins, -np.inf)
+    exact[np.round((levels - e_min) / bin_width).astype(int)] = np.log(counts)
+    occupied = np.isfinite(exact)
+    assert np.array_equal(np.isfinite(ln_g), occupied)
+
+    # Both are fixed only up to a constant: compare relative to the lowest level.
+    estimate, exact = ln_g[occupied] - ln_g[0], exact[occupied] - exact[0]
+    assert np.allclose(estimate, exact, atol=0.1), f"estimated {estimate}, exact {exact}"
+
+
+def test_wang_landau_parallel_is_deterministic():
+    """The same seed gives exactly the same ln g with one thread and with four."""
+    shells, mdl, _, species, energy = ising_flip_model()
+    levels = np.unique(all_energies(shells))
+    e_min, bin_width = levels[0], np.diff(levels).min()
+    n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
+
+    ln_g_r = [
+        callers.wang_landau_parallel(
+            [(species, energy)] * 4, np.random.default_rng(1), mdl, e_min, bin_width,
+            n_bins, max_sweeps=2_000, n_threads=n_threads, progress=False
+        )[0]
+        for n_threads in (1, 4)
+    ]
+    assert np.array_equal(ln_g_r[0], ln_g_r[1])
+
+
+def test_wang_landau_parallel_budget():
+    """With max_sweeps, every walker runs exactly max_sweeps sweeps, and each walker's
+    returned energy matches a full recompute of its configuration."""
+    shells, mdl, rng, species, energy = ising_flip_model()
+    levels = np.unique(all_energies(shells))
+    e_min, bin_width = levels[0], np.diff(levels).min()
+    n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
+
+    _, sweeps_done, _, walkers = callers.wang_landau_parallel(
+        [(species, energy)] * 4, rng, mdl, e_min, bin_width, n_bins, max_sweeps=5_000,
+        progress=False
+    )
+
+    assert sweeps_done[-1] == 5_000
+    for walker_species, walker_energy in walkers:
+        recomputed = hamiltonian.total_energy(
+            walker_species, shells.table, shells.shell_of_column, V_ISING
+        )
+        assert np.isclose(walker_energy, recomputed)
