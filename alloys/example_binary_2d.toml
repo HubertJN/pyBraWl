@@ -1,0 +1,16 @@
+# Illustrative 2-element equiatomic alloy (2D Ising model)
+# Transition temperature is around 26.3 K
+
+[alloy]
+name        = "Ising J=1meV"
+elements    = ["A", "B"]
+composition = [0.5, 0.5]
+lattice     = "square"
+
+[interactions]
+units = "meV"
+
+[[interactions.shells]]
+shell = 1
+V = [[-1.0,  1.0],
+     [ 1.0, -1.0]]

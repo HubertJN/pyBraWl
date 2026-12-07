@@ -1,0 +1,17 @@
+"""pybrawl: Wang-Landau sampling of lattice alloys with a Bragg-Williams Hamiltonian.
+
+Modules
+-------
+lattice      geometry: site indexing and neighbour tables
+alloy        alloy definitions loaded from TOML files
+hamiltonian  pair-interaction energy and swap energy changes
+model        geometry, pair energies and swap or flip dynamics, with checks they fit
+sweeps       sweep algorithms over a Model: Metropolis and Wang-Landau
+callers      run loops over the sweeps: Metropolis and annealing trajectories, Wang-Landau
+             density of states and flat-histogram trajectories
+observables  per-site energy
+analysis     autocorrelation and integrated autocorrelation time
+units        unit conversions (temperature in kelvin to beta)
+"""
+
+__version__ = "0.1.0"

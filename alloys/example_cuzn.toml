@@ -1,0 +1,20 @@
+# Transition temperature: ~1300K
+
+[alloy]
+name        = "Copper Zinc"
+elements    = ["Cu", "Zn"]
+composition = [0.5, 0.5]
+lattice     = "bcc"
+
+[interactions]
+units = "meV"
+
+[[interactions.shells]]
+shell = 1
+V = [[25.09535451377480585820, -25.09535451377480585820],
+     [-25.09535451377480585820, 25.09535451377480585820]]
+
+[[interactions.shells]]
+shell = 2
+V = [[8.130950950327747533659, -8.130950950327747533659],
+     [-8.130950950327747533659, 8.130950950327747533659]]
