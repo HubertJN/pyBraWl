@@ -261,7 +261,8 @@ def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0
     """`wang_landau_parallel`, also counting every proposed move between bins (summed over
     walkers). Once in the 1/t stage, after each round's merge, ln g on the bins the counts
     place is reset from `ln_g_from_transitions`, shifted to keep its mean there; other bins
-    keep their Wang-Landau value. Before that, plain Wang-Landau explores the range.
+    keep their Wang-Landau value. Before that, plain Wang-Landau explores the range. The
+    same reset is done once more at the end, whichever stage the run stopped in.
 
     Returns (ln_g, sweeps, log_f, walkers), as `wang_landau_parallel`.
     """
@@ -342,6 +343,9 @@ def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0
         halving_sweeps.append(n_sweeps)
         halving_log_f.append(log_f)
 
+    tm = ln_g_from_transitions(counts.sum(axis=0))
+    placed = np.isfinite(tm) & np.isfinite(ln_g)
+    ln_g[placed] = tm[placed] - tm[placed].mean() + ln_g[placed].mean()
     seen |= hist > 0
     ln_g[seen] -= ln_g[seen].min()
     ln_g[~seen] = -np.inf
@@ -353,7 +357,8 @@ def wang_landau_tm(species, energy, rng, model, e_min, bin_width, n_bins, log_f0
     """`wang_landau`, also counting every proposed move between bins. Once in the 1/t stage,
     every check_every sweeps, ln g on the bins the counts place is reset from
     `ln_g_from_transitions`, shifted to keep its mean there; other bins keep their
-    Wang-Landau value. Before that, plain Wang-Landau explores the range.
+    Wang-Landau value. Before that, plain Wang-Landau explores the range. The same reset is
+    done once more at the end, whichever stage the run stopped in.
 
     Returns (ln_g, sweeps, log_f), as `wang_landau`.
     """
@@ -407,6 +412,9 @@ def wang_landau_tm(species, energy, rng, model, e_min, bin_width, n_bins, log_f0
         halving_sweeps.append(n_sweeps)
         halving_log_f.append(log_f)
 
+    tm = ln_g_from_transitions(counts)
+    placed = np.isfinite(tm) & np.isfinite(ln_g)
+    ln_g[placed] = tm[placed] - tm[placed].mean() + ln_g[placed].mean()
     seen |= hist > 0
     ln_g[seen] -= ln_g[seen].min()
     ln_g[~seen] = -np.inf
