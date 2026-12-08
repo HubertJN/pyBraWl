@@ -1,7 +1,8 @@
 """Sweep algorithms over a `pybrawl.model.Model`. A sweep is N proposed moves.
 
-metropolis   accept each move with probability min(1, exp(-beta dE))
-wang_landau  accept each move with probability min(1, g(E) / g(E')), updating g
+metropolis      accept each move with probability min(1, exp(-beta dE))
+wang_landau     accept each move with probability min(1, g(E) / g(E')), updating g
+wang_landau_tm  the same, also counting proposed moves between bins
 """
 
 import functools
@@ -144,6 +145,97 @@ def _wang_landau_kernel(move, delta_fn, is_flip):
             i, x = move(species, move_neighbours, sites[k], u[k], n_species)
             dE = delta_fn(species, neighbours, shell_of_column, V, i, x)
             b_new = int(np.floor((energy + dE - e_min) / bin_width + 0.5))
+            if 0 <= b_new < n_bins and log_u[k] < ln_g[b] - ln_g[b_new]:
+                if is_flip:
+                    species[i] = x
+                    n_accepted += 1
+                else:
+                    tmp = species[i]
+                    species[i] = species[x]
+                    species[x] = tmp
+                    if species[i] != species[x]:
+                        n_accepted += 1
+                energy += dE
+                b = b_new
+            # Update the bin the walker is in now, whether the move was accepted or not.
+            if ln_g[b] == -np.inf:
+                ln_g[b] = ln_g[b_from] if b != b_from else 0.0
+            ln_g[b] += log_f
+            hist[b] += 1
+        return energy, n_accepted
+
+    return kernel
+
+
+def wang_landau_tm(species, energy, rng, model, ln_g, counts, hist, log_f, e_min, bin_width,
+                n_sweeps=1):
+    """`wang_landau`, also adding every proposed move, accepted or not, to counts[b, b'] for
+    the bins b of the current energy and b' of the proposed one; a move outside the bins
+    counts as b' = b. counts (n_bins x n_bins) is changed in place.
+    """
+    if model.n_sites != species.shape[0]:
+        raise ValueError(
+            f"model was built for {model.n_sites} sites but species has {species.shape[0]}"
+        )
+    if len(ln_g) != len(hist):
+        raise ValueError(f"ln_g has {len(ln_g)} bins but hist has {len(hist)}")
+    if bin_width <= 0:
+        raise ValueError(f"bin_width must be positive, got {bin_width}")
+    b = int(np.floor((energy - e_min) / bin_width + 0.5))
+    if not 0 <= b < len(ln_g):
+        raise ValueError(f"energy {energy} is outside the {len(ln_g)} bins from e_min {e_min}")
+    if not (counts.shape[0] == counts.shape[1] and len(counts) == len(ln_g)):
+        raise ValueError(
+            f"counts has shape {counts.shape}, but should be ({len(ln_g)}, {len(ln_g)})"
+        )
+
+    if n_sweeps < 1:
+        raise ValueError(f"n_sweeps must be at least 1, got {n_sweeps}")
+
+    n = species.shape[0]
+    kernel = wang_landau_tm_kernel(model)
+    n_accepted = 0
+    remaining = n_sweeps * n
+    while remaining > 0:
+        k = min(remaining, MOVES_PER_CALL)
+        sites = rng.integers(0, n, size=k)
+        u = rng.random(k)
+        log_u = -rng.standard_exponential(k)  # ln u for uniform u, drawn directly
+        energy, accepted = kernel(
+            species, model.neighbours, model.shell_of_column, model.V, energy, ln_g, counts, hist,
+            log_f, e_min, bin_width, sites, u, log_u, model.move_neighbours, model.n_species
+        )
+        n_accepted += accepted
+        remaining -= k
+    return energy, n_accepted
+
+
+def wang_landau_tm_kernel(model):
+    """Return the transition-matrix Wang-Landau kernel for the model's proposal and
+    energy change."""
+    return _wang_landau_tm_kernel(model.move, model.delta_fn, model.is_flip)
+
+
+@functools.cache
+def _wang_landau_tm_kernel(move, delta_fn, is_flip):
+    # nogil lets walkers in separate threads run the kernel at the same time.
+    @njit(nogil=True)
+    def kernel(species, neighbours, shell_of_column, V, energy, ln_g, counts, hist, log_f, e_min,
+               bin_width, sites, u, log_u, move_neighbours, n_species):
+        """Propose and test one Wang-Landau move per entry of `sites`; return
+        (energy, accepted)."""
+        n_bins = ln_g.shape[0]
+        b = int(np.floor((energy - e_min) / bin_width + 0.5))
+        n_accepted = 0
+        for k in range(sites.shape[0]):
+            b_from = b
+            i, x = move(species, move_neighbours, sites[k], u[k], n_species)
+            dE = delta_fn(species, neighbours, shell_of_column, V, i, x)
+            b_new = int(np.floor((energy + dE - e_min) / bin_width + 0.5))
+            if 0 <= b_new < n_bins:
+                counts[b_from, b_new] += 1
+            else:
+                counts[b_from, b_from] += 1
             if 0 <= b_new < n_bins and log_u[k] < ln_g[b] - ln_g[b_new]:
                 if is_flip:
                     species[i] = x
