@@ -79,6 +79,11 @@ def wang_landau(species, energy, rng, model, ln_g, hist, log_f, e_min, bin_width
     the current energy has ln_g raised by log_f and hist raised by 1; both are changed in
     place. Bin b is centred on e_min + b * bin_width.
 
+    ln_g = -inf marks a bin never visited. A move into one is always accepted, and the bin
+    then starts from the ln_g of the bin the walker came from (0 for the walker's first
+    bin), so the walker is not held there while ln_g catches up. With ln_g all finite, as
+    in the flat-histogram sampler, nothing is filled.
+
     Several sweeps in one call skip the per-sweep checks and random-number calls, which
     matters for small systems. The moves go to the kernel in blocks of at most
     MOVES_PER_CALL, to bound the memory of the random numbers.
@@ -135,6 +140,7 @@ def _wang_landau_kernel(move, delta_fn, is_flip):
         b = int(np.floor((energy - e_min) / bin_width + 0.5))
         n_accepted = 0
         for k in range(sites.shape[0]):
+            b_from = b
             i, x = move(species, move_neighbours, sites[k], u[k], n_species)
             dE = delta_fn(species, neighbours, shell_of_column, V, i, x)
             b_new = int(np.floor((energy + dE - e_min) / bin_width + 0.5))
@@ -151,6 +157,8 @@ def _wang_landau_kernel(move, delta_fn, is_flip):
                 energy += dE
                 b = b_new
             # Update the bin the walker is in now, whether the move was accepted or not.
+            if ln_g[b] == -np.inf:
+                ln_g[b] = ln_g[b_from] if b != b_from else 0.0
             ln_g[b] += log_f
             hist[b] += 1
         return energy, n_accepted

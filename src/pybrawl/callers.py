@@ -86,6 +86,10 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
     constant, shifted so its smallest entry is 0, and is -inf on bins never visited.
     `species` is changed in place.
 
+    ln g starts at -inf everywhere. A bin entered for the first time starts from the ln g of
+    the bin the walker came from (see `sweeps.wang_landau`), so new bins do not trap the
+    walker.
+
     The schedule is Belardinelli and Pereyra's: Wang-Landau with the 1/t switch, and no
     flatness test. At first, every `check_every` sweeps, log f halves (and the histogram is
     reset) if every bin known at the previous check has been visited since the last
@@ -100,7 +104,7 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
     Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001); 1/t: Belardinelli and Pereyra,
     J. Chem. Phys. 127, 184105 (2007).
     """
-    ln_g = np.zeros(n_bins)
+    ln_g = np.full(n_bins, -np.inf)
     hist = np.zeros(n_bins, dtype=np.int64)
     seen = np.zeros(n_bins, dtype=bool)
     log_f = log_f0
@@ -163,6 +167,11 @@ def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.
     `wang_landau` on the combined statistics. Sweep counts are per walker. The result
     depends only on the seed, not on n_threads.
 
+    A bin first entered during a round is filled inside the walker's copy (see
+    `sweeps.wang_landau`). At the merge it takes the value the first walker, in walker
+    order, filled it with, less that walker's increments; then every walker's increments
+    are added as for any other bin.
+
     Returns (ln_g, sweeps, log_f, walkers), walkers being the final (species, energy).
     """
     walkers = [(species.copy(), energy) for species, energy in starts]
@@ -171,7 +180,7 @@ def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.
     if n_threads is None:
         n_threads = min(len(walkers), os.cpu_count() or 1)
 
-    ln_g = np.zeros(n_bins)
+    ln_g = np.full(n_bins, -np.inf)
     hist = np.zeros(n_bins, dtype=np.int64)
     seen = np.zeros(n_bins, dtype=bool)
     log_f = log_f0
@@ -179,14 +188,16 @@ def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.
     in_one_over_t = False
 
     def run_walker(w, n):
-        """Run walker w for n sweeps on a copy of ln g; return (energy, its histogram)."""
+        """Run walker w for n sweeps on a copy of ln g; return (energy, its ln g, its
+        histogram)."""
         species, energy = walkers[w]
+        local_ln_g = ln_g.copy()
         local_hist = np.zeros(n_bins, dtype=np.int64)
         energy, _ = sweeps.wang_landau(
-            species, energy, rngs[w], model, ln_g.copy(), local_hist, log_f, e_min,
+            species, energy, rngs[w], model, local_ln_g, local_hist, log_f, e_min,
             bin_width, n_sweeps=n
         )
-        return energy, local_hist
+        return energy, local_ln_g, local_hist
 
     halving_sweeps, halving_log_f = [], []
     n_sweeps = 0
@@ -198,8 +209,10 @@ def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.
 
             # Merge in walker order, so the sum does not depend on which thread ran what.
             round_hist = np.zeros(n_bins, dtype=np.int64)
-            for w, (energy, local_hist) in enumerate(results):
+            for w, (energy, local_ln_g, local_hist) in enumerate(results):
                 walkers[w] = (walkers[w][0], energy)
+                first = (local_ln_g > -np.inf) & (ln_g == -np.inf)
+                ln_g[first] = local_ln_g[first] - log_f * local_hist[first]
                 round_hist += local_hist
             ln_g += log_f * round_hist
             hist += round_hist
