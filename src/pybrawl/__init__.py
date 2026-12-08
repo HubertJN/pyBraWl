@@ -9,7 +9,7 @@ model        geometry, pair energies and swap or flip dynamics, with checks they
 sweeps       sweep algorithms over a Model: Metropolis and Wang-Landau
 callers      run loops over the sweeps: Metropolis and annealing trajectories, Wang-Landau
              density of states and flat-histogram trajectories
-observables  per-site energy
+observables  per-site energy, magnetisation and Warren-Cowley short-range order
 analysis     autocorrelation and integrated autocorrelation time
 units        unit conversions (temperature in kelvin to beta)
 """
