@@ -4,7 +4,7 @@ metropolis           Metropolis trajectory at one beta, one sample per sweep
 annealing            Metropolis down a ladder of betas, hottest first, one sample per sweep
 wang_landau          density of states by Wang-Landau, halving log f to log_f_fin
 wang_landau_parallel the same with several walkers sharing ln g, merged in rounds
-wang_landau_tm       wang_landau with ln g reset from the transition matrix at each check
+wang_landau_tm       wang_landau with ln g reset from the transition matrix in the 1/t stage
 wang_landau_tm_parallel  the same for wang_landau_parallel
 ln_g_from_transitions  ln g from counts of moves proposed between bins
 wang_landau_sampler  flat-histogram trajectory with ln g fixed, one sample per sweep
@@ -259,9 +259,9 @@ def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0
                          log_f_fin=1e-5, check_every=10, sync_every=100, max_sweeps=10**8,
                          n_threads=None, progress=True):
     """`wang_landau_parallel`, also counting every proposed move between bins (summed over
-    walkers). After each round's merge, ln g on the bins the counts place is reset from
-    `ln_g_from_transitions`, shifted to keep its mean there; other bins keep their
-    Wang-Landau value.
+    walkers). Once in the 1/t stage, after each round's merge, ln g on the bins the counts
+    place is reset from `ln_g_from_transitions`, shifted to keep its mean there; other bins
+    keep their Wang-Landau value. Before that, plain Wang-Landau explores the range.
 
     Returns (ln_g, sweeps, log_f, walkers), as `wang_landau_parallel`.
     """
@@ -310,9 +310,10 @@ def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0
             hist += round_hist
             n_sweeps += n
             n_moves += n * n_moves_per_sweep
-            tm = ln_g_from_transitions(counts.sum(axis=0))
-            placed = np.isfinite(tm) & np.isfinite(ln_g)
-            ln_g[placed] = tm[placed] - tm[placed].mean() + ln_g[placed].mean()
+            if in_one_over_t:
+                tm = ln_g_from_transitions(counts.sum(axis=0))
+                placed = np.isfinite(tm) & np.isfinite(ln_g)
+                ln_g[placed] = tm[placed] - tm[placed].mean() + ln_g[placed].mean()
             bar.update(n)
 
             if in_one_over_t:
@@ -349,10 +350,10 @@ def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0
 
 def wang_landau_tm(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.0,
                 log_f_fin=1e-5, check_every=100, max_sweeps=10**8, progress=True):
-    """`wang_landau`, also counting every proposed move between bins. At each check (every
-    check_every sweeps), ln g on the bins the counts place is reset from
+    """`wang_landau`, also counting every proposed move between bins. Once in the 1/t stage,
+    every check_every sweeps, ln g on the bins the counts place is reset from
     `ln_g_from_transitions`, shifted to keep its mean there; other bins keep their
-    Wang-Landau value.
+    Wang-Landau value. Before that, plain Wang-Landau explores the range.
 
     Returns (ln_g, sweeps, log_f), as `wang_landau`.
     """
@@ -373,7 +374,7 @@ def wang_landau_tm(species, energy, rng, model, e_min, bin_width, n_bins, log_f0
             )
             n_sweeps += 1
             n_moves += species.shape[0]
-            if n_sweeps % check_every == 0:
+            if in_one_over_t and n_sweeps % check_every == 0:
                 tm = ln_g_from_transitions(counts)
                 placed = np.isfinite(tm) & np.isfinite(ln_g)
                 ln_g[placed] = tm[placed] - tm[placed].mean() + ln_g[placed].mean()
@@ -444,12 +445,13 @@ def ln_g_from_transitions(counts):
         ln_g[idx] = 0.0
         return ln_g
 
-    Cl = C[np.ix_(idx, idx)]
-    Rl = R[idx]
-    i, j = np.nonzero(np.triu(both[np.ix_(idx, idx)], k=1))
-
-    r = np.log(Cl[i, j]) - np.log(Cl[j, i]) - np.log(Rl[i]) + np.log(Rl[j])
-    w = 1 / (1 / Cl[i, j] + 1 / Cl[j, i])
+    # Each pair once, from the full matrix: a pair with one bin linked has both linked.
+    # Indexing pairs rather than copying the linked block of C saves most of the time.
+    i, j = np.nonzero(np.triu(both, k=1) & linked[:, None])
+    r = np.log(C[i, j]) - np.log(C[j, i]) - np.log(R[i]) + np.log(R[j])
+    w = 1 / (1 / C[i, j] + 1 / C[j, i])
+    position = np.cumsum(linked) - 1    # of each linked bin within idx
+    i, j = position[i], position[j]
 
     W = np.zeros((n, n))
     W[i, j] = w
