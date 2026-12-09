@@ -127,6 +127,17 @@ def load_alloy(path):
     with open(path, "rb") as f:
         doc = tomllib.load(f)
 
+    return _alloy_from_doc(doc, path)
+
+
+def alloy_from_text(text, source="<text>"):
+    """Validate an alloy from the text of a TOML file, as `load_alloy` does; `source`
+    names it in error messages and becomes its `path`."""
+    return _alloy_from_doc(tomllib.loads(text), source)
+
+
+def _alloy_from_doc(doc, path):
+    """Return the validated Alloy of a parsed TOML document; `path` names it in errors."""
     alloy = doc.get("alloy")
     if alloy is None:
         raise ValueError(f"{path}: missing the [alloy] table")
