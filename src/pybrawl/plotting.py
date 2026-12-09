@@ -5,9 +5,13 @@ specific_heat_asro  specific heat with the Warren-Cowley short-range order of a 
 
 from pathlib import Path
 
+import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.transforms import offset_copy
+
+# BraWl's colours: matplotlib's tab20, each dark shade followed by its light one, in order.
+ASRO_COLOURS = matplotlib.colormaps["tab20"].colors
 
 
 def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=".",
@@ -39,8 +43,9 @@ def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=
             ax.set_ylabel(r"Specific heat, $C_V$ ($k_B$/atom)")
 
             ax_asro = ax.twinx()
-            for p, q in pairs:
+            for i, (p, q) in enumerate(pairs):
                 ax_asro.plot(T, asro[:, shell - 1, p, q], linewidth=1,
+                             color=ASRO_COLOURS[i % len(ASRO_COLOURS)],
                              label=f"{elements[p]}-{elements[q]}")
             ax_asro.axhline(0, color="grey", linewidth=0.5)
             ax_asro.set_ylim(alpha_limits)
