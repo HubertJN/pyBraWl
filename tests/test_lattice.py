@@ -138,3 +138,41 @@ def test_ising_ground_3d():
 
     expected = -J * species.shape[0] * 6 / 2
     assert np.isclose(builtin_energy(shells, species), expected)
+
+
+# Site positions
+
+
+def check_positions(positions, supercell, shells):
+    """Every shell-k neighbour of every site lies at the shell-k distance, to the nearest
+    periodic image, to 1e-12."""
+    assert len(positions) == shells.table.shape[0]
+    separation = positions[shells.table] - positions[:, None, :]
+    # Minimum image: subtract whole box vectors, found in box coordinates.
+    separation -= np.round(separation @ np.linalg.inv(supercell)) @ supercell
+    distance = np.linalg.norm(separation, axis=-1)
+    for k, shell_distance in enumerate(shells.shell_distances):
+        assert np.allclose(distance[:, shells.shell_of_column == k], shell_distance,
+                           rtol=0, atol=1e-12), f"shell {k + 1}"
+
+
+@pytest.mark.parametrize("name", ["cubic", "bcc", "fcc"])
+def test_site_positions_3d(name):
+    """Site positions fit the neighbour tables on a 4 x 3 x 5 box, whose unequal sides
+    catch a wrong axis order."""
+    lengths = (4, 3, 5)
+    positions, supercell = lattice.site_positions_3d(lengths=lengths, name=name)
+    shells = lattice.shell_neighbours_3d(lengths=lengths, n_shells=2, name=name)
+
+    assert np.array_equal(supercell, np.diag(lengths))
+    check_positions(positions=positions, supercell=supercell, shells=shells)
+
+
+def test_site_positions_square():
+    """Site positions fit the neighbour table on a 3 x 4 square lattice."""
+    lengths = (3, 4)
+    positions, supercell = lattice.site_positions_2d(lengths=lengths, name="square")
+    shells = lattice.shell_neighbours_2d(lengths=lengths)
+
+    assert np.array_equal(supercell, np.diag(lengths))
+    check_positions(positions=positions, supercell=supercell, shells=shells)
