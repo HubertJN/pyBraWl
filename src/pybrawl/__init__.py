@@ -11,8 +11,9 @@ callers      run loops over the sweeps: Metropolis and annealing trajectories, W
              density of states with transition-matrix feedback, and flat-histogram
              trajectories that can keep configurations per energy bin
 observables  per-site energy, magnetisation and Warren-Cowley short-range order
-analysis     autocorrelation, integrated autocorrelation time, and picking configurations
-             spread evenly over energy
+analysis     autocorrelation, integrated autocorrelation time, Boltzmann reweighting of
+             flat-histogram samples, and picking configurations spread evenly over energy
+plotting     specific heat and short-range order figures (needs matplotlib)
 units        unit conversions (temperature in kelvin to beta)
 """
 
