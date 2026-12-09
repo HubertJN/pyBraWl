@@ -477,7 +477,7 @@ def ln_g_from_transitions(counts):
 
 def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, ln_g=None,
                         n_burn=1000, n_samples=10000, log_f_fin=1e-5,
-                        check_every=100, observables=None, progress=True):
+                        check_every=100, observables=None, configs_per_bin=0, progress=True):
     """Return a flat-histogram (multicanonical) trajectory, one sample per sweep.
 
     Wang-Landau sweeps with ln_g held fixed, so every energy is visited about equally
@@ -486,6 +486,13 @@ def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, l
     entered. A configuration is sampled with probability proportional to 1 / g(E), so the
     `ln_g` column holds ln g at each sample's energy, and a Boltzmann average at any beta
     is the average weighted by exp(-beta E + ln_g). `species` is changed in place.
+
+    With configs_per_bin = m > 0, up to m configurations are also kept per bin, each a
+    uniform random pick among the samples in that bin (reservoir sampling), so memory does
+    not grow with n_samples. Within a bin, samples are uniform over its configurations.
+    Returns (samples, configs, config_energy) then: configs[b, j] is a configuration in bin
+    b, config_energy[b, j] its energy, NaN where a bin has fewer than m samples. See
+    `analysis.spread_over_energy` to pick a subset.
     """
     if ln_g is None:
         ln_g, _, _ = wang_landau(
@@ -498,6 +505,14 @@ def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, l
     hist = np.zeros(n_bins, dtype=np.int64)
     observables = observables or {}
     columns = _sample_columns(n_samples, observables)
+    if configs_per_bin < 0:
+        raise ValueError(f"configs_per_bin must be at least 0, got {configs_per_bin}")
+    if configs_per_bin:
+        # A separate stream, so keeping configurations does not change the trajectory.
+        config_rng = rng.spawn(1)[0]
+        configs = np.zeros((n_bins, configs_per_bin, species.shape[0]), dtype=species.dtype)
+        config_energy = np.full((n_bins, configs_per_bin), np.nan)
+        in_bin = np.zeros(n_bins, dtype=np.int64)
 
     for i in tqdm(range(n_burn + n_samples), disable=not progress):
         energy, _ = sweeps.wang_landau(
@@ -505,6 +520,21 @@ def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, l
         )
         if i >= n_burn:
             _record(columns, i - n_burn, energy, species, observables)
+            if configs_per_bin:
+                # Reservoir sampling: the k-th sample in a bin replaces a random one of the
+                # m kept with probability m / k, so each is kept with equal probability.
+                b = int(np.floor((energy - e_min) / bin_width + 0.5))
+                in_bin[b] += 1
+                if in_bin[b] <= configs_per_bin:
+                    j = in_bin[b] - 1
+                else:
+                    j = config_rng.integers(in_bin[b])
+                if j < configs_per_bin:
+                    configs[b, j] = species
+                    config_energy[b, j] = energy
 
     bins = np.floor((columns["energy"] - e_min) / bin_width + 0.5).astype(np.int64)
-    return pd.DataFrame(columns | {"ln_g": ln_g[bins]})
+    samples = pd.DataFrame(columns | {"ln_g": ln_g[bins]})
+    if configs_per_bin:
+        return samples, configs, config_energy
+    return samples
