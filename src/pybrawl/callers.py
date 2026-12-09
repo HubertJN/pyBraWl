@@ -159,7 +159,7 @@ def wang_landau(species, energy, rng, model, e_min, bin_width, n_bins, log_f0=1.
 
 
 def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0,
-                         log_f_fin=1e-5, check_every=10, sync_every=100, max_sweeps=10**8,
+                         log_f_fin=1e-5, check_every=100, sync_every=100, max_sweeps=10**8,
                          n_threads=None, progress=True):
     """Wang-Landau with several walkers sharing one ln g, run in parallel threads.
 
@@ -256,7 +256,7 @@ def wang_landau_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.
 
 
 def wang_landau_tm_parallel(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0,
-                         log_f_fin=1e-5, check_every=10, sync_every=100, max_sweeps=10**8,
+                         log_f_fin=1e-5, check_every=100, sync_every=100, max_sweeps=10**8,
                          n_threads=None, progress=True):
     """`wang_landau_parallel`, also counting every proposed move between bins (summed over
     walkers). Once in the 1/t stage, after each round's merge, ln g on the bins the counts
