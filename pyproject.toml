@@ -37,6 +37,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Slow tests are skipped by default; run them with `pytest -m slow`.
+addopts = "-m 'not slow'"
+markers = ["slow: long, CPU-heavy checks, skipped by default"]
 
 [tool.ruff]
 line-length = 100
