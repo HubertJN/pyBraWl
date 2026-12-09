@@ -64,7 +64,7 @@ energy = hamiltonian.total_energy(species, shells.table, shells.shell_of_column,
 
 # Density of states with 4 parallel walkers, then flat-histogram samples with ln g fixed,
 # keeping 2 configurations per energy bin.
-ln_g, _, _, walkers = callers.wang_landau_tm_parallel(
+ln_g, _, _, walkers = callers.wang_landau(
     [(species, energy)] * 4, rng, mdl, e_min, bin_width, n_bins, log_f_fin=1e-4
 )
 start, start_energy = walkers[0]
