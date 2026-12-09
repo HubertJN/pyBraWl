@@ -416,4 +416,4 @@ def test_wang_landau_matches_kaufman(n_walkers):
     # and 0.7% with 4.
     bin_energy = e_min + bin_width * np.arange(n_bins)
     check_thermo_against_kaufman(ln_g=ln_g, bin_energy=bin_energy, lengths=LENGTHS_KAUFMAN,
-                                 mean_tol=0.01, c_rel_tol=0.025)
+                                 mean_tol=0.01, c_rel_tol=0.02)
