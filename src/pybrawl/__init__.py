@@ -8,8 +8,8 @@ hamiltonian  pair-interaction energy and swap energy changes
 model        geometry, pair energies and swap or flip dynamics, with checks they fit
 sweeps       sweep algorithms over a Model: Metropolis and Wang-Landau
 callers      run loops over the sweeps: Metropolis and annealing trajectories, Wang-Landau
-             and transition-matrix density of states, and flat-histogram trajectories that
-             can keep configurations per energy bin
+             density of states with transition-matrix feedback, and flat-histogram
+             trajectories that can keep configurations per energy bin
 observables  per-site energy, magnetisation and Warren-Cowley short-range order
 analysis     autocorrelation, integrated autocorrelation time, and picking configurations
              spread evenly over energy
