@@ -381,6 +381,103 @@ def test_wang_landau_budget():
         assert np.isclose(walker_energy, recomputed)
 
 
+# Transition matrix
+
+
+def test_ln_g_from_transitions_exact_counts():
+    """From the counts of every possible flip of every 3 x 3 state, the transition-matrix
+    ln g is the exact one, to 1e-10, and -inf on empty bins."""
+    shells = lattice.shell_neighbours_2d(lengths=LENGTHS_2D)
+    energies = all_energies(shells=shells)
+    n_sites = shells.table.shape[0]
+    levels, g = np.unique(energies, return_counts=True)
+    e_min, bin_width = levels[0], np.diff(levels).min()
+    n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
+    bin_of = np.round((energies - e_min) / bin_width).astype(int)
+
+    # State k has the binary digits of k as its spins, so flipping site i gives k ^ 2^i.
+    # Flips are symmetric proposals, so these are the counts of an infinite run, rescaled.
+    counts = np.zeros((n_bins, n_bins), dtype=np.int64)
+    for k in range(len(energies)):
+        for i in range(n_sites):
+            counts[bin_of[k], bin_of[k ^ (1 << i)]] += 1
+
+    ln_g = callers.ln_g_from_transitions(counts=counts)
+
+    exact = np.full(n_bins, -np.inf)
+    exact[np.round((levels - e_min) / bin_width).astype(int)] = np.log(g)
+    occupied = np.isfinite(exact)
+    assert np.array_equal(np.isfinite(ln_g), occupied)
+    assert np.allclose(ln_g[occupied] - ln_g[0], exact[occupied] - exact[0], rtol=0,
+                       atol=1e-10)
+
+
+def test_ln_g_from_transitions_hand_example():
+    """Three bins with ln g = (0, ln 2, 2 ln 2), to 1e-12, and a fourth bin entered but
+    never left is not linked, so -inf."""
+    # Each of bins 0-2 proposes 100 moves. Bin b sends 50 up and gets 25 back down, so
+    # g doubles from each bin to the next. Bin 2 also proposes 10 into bin 3, which only
+    # proposes moves within itself.
+    counts = np.array([
+        [50, 50, 0, 0],
+        [25, 25, 50, 0],
+        [0, 25, 65, 10],
+        [0, 0, 0, 5],
+    ])
+
+    ln_g = callers.ln_g_from_transitions(counts=counts)
+
+    assert np.allclose(ln_g[:3], [0, np.log(2), 2 * np.log(2)], rtol=0, atol=1e-12)
+    assert ln_g[3] == -np.inf
+
+
+# Configurations kept by the sampler
+
+
+def test_sampler_keeps_configurations():
+    """Keeping configurations leaves the samples unchanged; each kept configuration's
+    stored energy matches a recompute and lies in its bin; each bin keeps min(4, its
+    samples), and the empty slots have NaN energy."""
+    n_kept = 4
+    shells, _, _, _, _ = ising_flip_model()
+    energies = all_energies(shells=shells)
+    levels, counts = np.unique(energies, return_counts=True)
+    e_min, bin_width = levels[0], np.diff(levels).min()
+    n_bins = int(np.rint((levels[-1] - e_min) / bin_width)) + 1
+    ln_g = np.full(n_bins, -np.inf)
+    ln_g[np.round((levels - e_min) / bin_width).astype(int)] = np.log(counts)
+
+    runs = []
+    for configs_per_bin in (0, n_kept):
+        # A fresh start and seed for each run: the sampler changes `species` in place.
+        _, mdl, rng, species, energy = ising_flip_model()
+        runs.append(callers.wang_landau_sampler(
+            species=species, energy=energy, rng=rng, model=mdl, e_min=e_min,
+            bin_width=bin_width, n_bins=n_bins, ln_g=ln_g, n_burn=N_BURN, n_samples=20_000,
+            configs_per_bin=configs_per_bin, progress=False
+        ))
+    samples, (samples_kept, configs, config_energy) = runs
+
+    assert samples.equals(samples_kept)
+
+    in_bin = np.bincount(
+        np.round((samples["energy"].to_numpy() - e_min) / bin_width).astype(int),
+        minlength=n_bins
+    )
+    for b in range(n_bins):
+        stored = config_energy[b]
+        kept = ~np.isnan(stored)
+        assert kept.sum() == min(n_kept, in_bin[b])
+        assert np.isnan(stored[kept.sum():]).all()   # slots fill in order
+        for config, e in zip(configs[b][kept], stored[kept]):
+            recomputed = hamiltonian.total_energy(
+                species=config, neighbours=shells.table,
+                shell_of_column=shells.shell_of_column, V=V_ISING
+            )
+            assert recomputed == e
+            assert round((e - e_min) / bin_width) == b
+
+
 # The lattice for the check against Kaufman beyond enumeration: 2^64 states.
 LENGTHS_KAUFMAN = (8, 8)
 
