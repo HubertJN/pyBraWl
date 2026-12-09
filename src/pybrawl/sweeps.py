@@ -1,8 +1,9 @@
 """Sweep algorithms over a `pybrawl.model.Model`. A sweep is N proposed moves.
 
 metropolis      accept each move with probability min(1, exp(-beta dE))
-wang_landau     accept each move with probability min(1, g(E) / g(E')), updating g
-wang_landau_tm  the same, also counting proposed moves between bins
+wang_landau     accept each move with probability min(1, g(E) / g(E')), updating g and
+                counting proposed moves between bins
+flat_histogram  the same without the counts, for sampling with g fixed
 """
 
 import functools
@@ -70,26 +71,10 @@ def _metropolis_kernel(move, delta_fn, is_flip):
     return kernel
 
 
-def wang_landau(species, energy, rng, model, ln_g, hist, log_f, e_min, bin_width,
-                n_sweeps=1):
-    """Run n_sweeps Wang-Landau sweeps on `species` in place; return (new_energy,
-    n_accepted).
-
-    A move from energy E to E' is accepted with probability min(1, g(E) / g(E')), and
-    rejected if E' falls outside the bins. After every move, accepted or not, the bin of
-    the current energy has ln_g raised by log_f and hist raised by 1; both are changed in
-    place. Bin b is centred on e_min + b * bin_width.
-
-    ln_g = -inf marks a bin never visited. A move into one is always accepted, and the bin
-    then starts from the ln_g of the bin the walker came from (0 for the walker's first
-    bin), so the walker is not held there while ln_g catches up. With ln_g all finite, as
-    in the flat-histogram sampler, nothing is filled.
-
-    Several sweeps in one call skip the per-sweep checks and random-number calls, which
-    matters for small systems. The moves go to the kernel in blocks of at most
-    MOVES_PER_CALL, to bound the memory of the random numbers.
-
-    Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001).
+def flat_histogram(species, energy, rng, model, ln_g, hist, log_f, e_min, bin_width,
+                   n_sweeps=1):
+    """`wang_landau` without the counts of proposed moves; return (new_energy, n_accepted).
+    The flat-histogram sampler runs it with ln_g fixed and log_f = 0.
     """
     if model.n_sites != species.shape[0]:
         raise ValueError(
@@ -107,7 +92,7 @@ def wang_landau(species, energy, rng, model, ln_g, hist, log_f, e_min, bin_width
         raise ValueError(f"n_sweeps must be at least 1, got {n_sweeps}")
 
     n = species.shape[0]
-    kernel = wang_landau_kernel(model)
+    kernel = flat_histogram_kernel(model)
     n_accepted = 0
     remaining = n_sweeps * n
     while remaining > 0:
@@ -124,13 +109,13 @@ def wang_landau(species, energy, rng, model, ln_g, hist, log_f, e_min, bin_width
     return energy, n_accepted
 
 
-def wang_landau_kernel(model):
-    """Return the Wang-Landau kernel for the model's proposal and energy change."""
-    return _wang_landau_kernel(model.move, model.delta_fn, model.is_flip)
+def flat_histogram_kernel(model):
+    """Return the flat-histogram kernel for the model's proposal and energy change."""
+    return _flat_histogram_kernel(model.move, model.delta_fn, model.is_flip)
 
 
 @functools.cache
-def _wang_landau_kernel(move, delta_fn, is_flip):
+def _flat_histogram_kernel(move, delta_fn, is_flip):
     # nogil lets walkers in separate threads run the kernel at the same time.
     @njit(nogil=True)
     def kernel(species, neighbours, shell_of_column, V, energy, ln_g, hist, log_f, e_min,
@@ -167,11 +152,27 @@ def _wang_landau_kernel(move, delta_fn, is_flip):
     return kernel
 
 
-def wang_landau_tm(species, energy, rng, model, ln_g, counts, hist, log_f, e_min, bin_width,
+def wang_landau(species, energy, rng, model, ln_g, counts, hist, log_f, e_min, bin_width,
                 n_sweeps=1):
-    """`wang_landau`, also adding every proposed move, accepted or not, to counts[b, b'] for
-    the bins b of the current energy and b' of the proposed one; a move outside the bins
-    counts as b' = b. counts (n_bins x n_bins) is changed in place.
+    """Run n_sweeps Wang-Landau sweeps on `species` in place; return (new_energy,
+    n_accepted).
+
+    A move from energy E to E' is accepted with probability min(1, g(E) / g(E')), and
+    rejected if E' falls outside the bins. After every move, accepted or not, the bin of
+    the current energy has ln_g raised by log_f and hist raised by 1, and counts[b, b'] is
+    raised by 1 for the bins b of the energy before the move and b' of the proposed one (a
+    move outside the bins counts as b' = b); all three are changed in place. Bin b is
+    centred on e_min + b * bin_width.
+
+    ln_g = -inf marks a bin never visited. A move into one is always accepted, and the bin
+    then starts from the ln_g of the bin the walker came from (0 for the walker's first
+    bin), so the walker is not held there while ln_g catches up.
+
+    Several sweeps in one call skip the per-sweep checks and random-number calls, which
+    matters for small systems. The moves go to the kernel in blocks of at most
+    MOVES_PER_CALL, to bound the memory of the random numbers.
+
+    Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001).
     """
     if model.n_sites != species.shape[0]:
         raise ValueError(
@@ -193,7 +194,7 @@ def wang_landau_tm(species, energy, rng, model, ln_g, counts, hist, log_f, e_min
         raise ValueError(f"n_sweeps must be at least 1, got {n_sweeps}")
 
     n = species.shape[0]
-    kernel = wang_landau_tm_kernel(model)
+    kernel = wang_landau_kernel(model)
     n_accepted = 0
     remaining = n_sweeps * n
     while remaining > 0:
@@ -210,14 +211,13 @@ def wang_landau_tm(species, energy, rng, model, ln_g, counts, hist, log_f, e_min
     return energy, n_accepted
 
 
-def wang_landau_tm_kernel(model):
-    """Return the transition-matrix Wang-Landau kernel for the model's proposal and
-    energy change."""
-    return _wang_landau_tm_kernel(model.move, model.delta_fn, model.is_flip)
+def wang_landau_kernel(model):
+    """Return the Wang-Landau kernel for the model's proposal and energy change."""
+    return _wang_landau_kernel(model.move, model.delta_fn, model.is_flip)
 
 
 @functools.cache
-def _wang_landau_tm_kernel(move, delta_fn, is_flip):
+def _wang_landau_kernel(move, delta_fn, is_flip):
     # nogil lets walkers in separate threads run the kernel at the same time.
     @njit(nogil=True)
     def kernel(species, neighbours, shell_of_column, V, energy, ln_g, counts, hist, log_f, e_min,
