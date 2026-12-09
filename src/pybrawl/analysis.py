@@ -1,8 +1,10 @@
-"""Post-processing of Monte Carlo time series, one measurement per sweep, and choosing
-configurations from a run."""
+"""Post-processing of Monte Carlo time series, one measurement per sweep, Boltzmann
+reweighting of flat-histogram samples, and choosing configurations from a run."""
 
 
 import numpy as np
+
+from pybrawl import units
 
 
 def autocorrelation(x):
@@ -51,3 +53,34 @@ def spread_over_energy(energy, n):
         chosen.append(valid[k])
     chosen = np.array(chosen)
     return chosen[np.argsort(energy[chosen], kind="stable")]
+
+
+def _boltzmann_weights(energy, ln_g, T):
+    """Return the normalised weights exp(-beta E + ln g) of the samples at T in kelvin."""
+    log_w = -units.beta_from_kelvin(T) * energy + ln_g
+    w = np.exp(log_w - log_w.max())   # shifted so the largest weight is 1: no overflow
+    return w / w.sum()
+
+
+def reweighted_mean(energy, ln_g, T, values):
+    """Return the Boltzmann average of `values` (one row per sample) at each temperature in
+    T (kelvin), from flat-histogram samples with energies `energy` and ln g at them `ln_g`.
+
+    The result has shape (len(T),) + values.shape[1:].
+    """
+    energy, ln_g, values = np.asarray(energy), np.asarray(ln_g), np.asarray(values)
+    return np.array([
+        np.tensordot(_boltzmann_weights(energy, ln_g, t), values, axes=1) for t in T
+    ])
+
+
+def reweighted_specific_heat(energy, ln_g, T, n_sites):
+    """Return the specific heat per atom, C_V in k_B, at each temperature in T (kelvin),
+    from flat-histogram samples: beta^2 var(E) / N."""
+    energy, ln_g = np.asarray(energy), np.asarray(ln_g)
+    c = []
+    for t in T:
+        w = _boltzmann_weights(energy, ln_g, t)
+        mean = w @ energy
+        c.append(units.beta_from_kelvin(t) ** 2 * (w @ (energy - mean) ** 2) / n_sites)
+    return np.array(c)
