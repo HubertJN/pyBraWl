@@ -73,6 +73,27 @@ def structure_2d(name):
     return cell, basis
 
 
+def site_positions_3d(lengths, name):
+    """Return (positions, supercell) of a 3D lattice of `lengths` cells, in lattice
+    constants: positions (n_sites, 3), row i the site with flat index i, and supercell
+    (3, 3), the box vectors as rows."""
+    cell, basis = structure_3d(name)
+    origins = np.stack(np.meshgrid(*[np.arange(L) for L in lengths], indexing="ij"),
+                       axis=-1).reshape(-1, 3)
+    positions = (origins[:, None, :] + basis[None, :, :]).reshape(-1, 3) @ cell
+    return positions, np.asarray(lengths)[:, None] * cell
+
+
+def site_positions_2d(lengths, name):
+    """Return (positions, supercell) of a 2D lattice of `lengths` cells, as
+    `site_positions_3d` does in 2D."""
+    cell, basis = structure_2d(name)
+    origins = np.stack(np.meshgrid(*[np.arange(L) for L in lengths], indexing="ij"),
+                       axis=-1).reshape(-1, 2)
+    positions = (origins[:, None, :] + basis[None, :, :]).reshape(-1, 2) @ cell
+    return positions, np.asarray(lengths)[:, None] * cell
+
+
 def _group_by_distance(squared):
     """Return the distinct squared distances, clustered within SHELL_TOL and sorted."""
     distinct = []
