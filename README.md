@@ -47,7 +47,7 @@ import numpy as np
 from pybrawl import alloy, analysis, callers, hamiltonian, lattice, model, units
 
 # Equiatomic CuZn on a 4 x 4 x 4 bcc supercell (128 atoms), atoms swapping places.
-spec = alloy.load_alloy("alloys/example_cuzn.toml")
+spec = alloy.load_alloy("tutorial/alloys/example_cuzn.toml")
 shells = lattice.shell_neighbours_3d((4, 4, 4), n_shells=spec.n_shells, name=spec.lattice)
 mdl = model.Model("swap", model.any_pair, spec.pair_matrices(), shells)
 rng = np.random.default_rng(0)
@@ -86,15 +86,15 @@ idx = analysis.spread_over_energy(config_energy, 50)
 chosen = configs.reshape(-1, mdl.n_sites)[idx]
 ```
 
-`notebooks/wang_landau_alticrmo.ipynb` goes through a full run on the four-component
+`tutorial/example_alticrmo.ipynb` goes through a full run on the four-component
 AlTiCrMo alloy: annealing, density of states, flat-histogram sampling, specific heat and
 short-range order against temperature, and a set of configurations saved for DFT.
 
 ## Layout
 
 - `src/pybrawl/` - the library; `src/pybrawl/__init__.py` lists its modules
-- `alloys/` - example alloy definitions (TOML)
-- `notebooks/` - an example run
+- `tutorial/` - the tutorial: `alloys/` (example alloy definitions, TOML), `runs/` (run
+  files for `pybrawl-run`) and `example_alticrmo.ipynb` (an example run)
 - `tests/` - pytest tests, checking the samplers against exact enumeration of small
   systems
 

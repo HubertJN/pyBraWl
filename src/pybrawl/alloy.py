@@ -1,7 +1,7 @@
 """An alloy read from a TOML file: elements, composition and pair energies.
 
 V[i, j] is meV per bond between elements[i] and elements[j], one matrix per shell,
-given contiguously from shell 1. See `alloys/` for examples.
+given contiguously from shell 1. See `tutorial/alloys/` for examples.
 """
 
 import tomllib

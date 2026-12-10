@@ -16,7 +16,7 @@ Everyday:
 ## Architecture
 
 - `src/pybrawl/`: the library (lattice geometry, alloy loading, numba energy and move kernels, Metropolis and Wang-Landau sweeps, run loops, analysis).
-- `alloys/`: TOML alloy definitions.
+- `tutorial/`: `alloys/` (TOML alloy definitions), `runs/` (run files for `pybrawl-run`) and the tutorial notebook `example_alticrmo.ipynb`.
 - `tests/`: covers `lattice` and the sweeps (Metropolis, annealing and Wang-Landau against exact enumeration).
 
 ## Conventions
