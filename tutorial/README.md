@@ -7,9 +7,9 @@ interactions over six shells). It orders on cooling in two steps, near 1600 K an
 - `runs/`: run files for `pybrawl-run`
 - `example_alticrmo.ipynb`: the same run from a notebook, with the results read back in Python
 
-Install pyBraWl first (see the main README). That installs the commands `pybrawl-run` and
-`pybrawl-plot` in the virtual environment, so activate it before running them. Every command
-below is run from this folder.
+Install pyBraWl first (see the main README). That installs the commands `pybrawl-run`,
+`pybrawl-plot` and `pybrawl-configs` in the virtual environment, so activate it before
+running them. Every command below is run from this folder.
 
 ## 1. Run
 
@@ -51,7 +51,7 @@ share the same α axis. They are written to `runs/alticrmo_run_figures/asro_shel
 `.pdf`. The command also prints the temperatures of the C_V peaks:
 
 ```
-C_V peaks at T = 356 K, 770 K, 1589 K
+C_V peaks at T = 336 K, 839 K, 1589 K
 ```
 
 α is 0 for a random alloy, negative for pairs found more often than at random, and positive
@@ -67,7 +67,47 @@ for pairs found less often. Options, with their defaults:
 | `--figsize W H` | figure size, inches | `8 5` |
 | `--fontsize N` | base font size, points | `15` |
 
-## 3. Your own run
+## 3. Configurations
+
+```bash
+pybrawl-configs runs/alticrmo_run.h5 --lattice-constant 3.1
+```
+
+The sampler keeps a few configurations in every energy bin. This command picks 50 of them,
+spread evenly over the energy range, and writes them as frames of one extended XYZ file,
+sorted by energy: `runs/alticrmo_run_configs.xyz`. OVITO and ASE read it as a sequence to
+step through, and VESTA opens one frame. Positions and the box are in ångström, scaled by
+`--lattice-constant`, the cubic lattice constant. The database stores them in lattice
+constants, and an alloy file gives no lattice constant, so the option is required. 3.1 Å
+here is an estimate for bcc AlTiCrMo.
+
+It also writes a table, `runs/alticrmo_run_configs.csv`, and prints it, with one row per
+frame:
+
+```
+ frame  bin  energy_meV  energy_per_atom_meV  T_most_likely_K
+     1    8   -12352.65               -96.51           246.80
+    30  154    -5326.85               -41.62          1601.03
+```
+
+`T_most_likely_K` is the temperature at which that configuration's energy E is most likely.
+That is the T maximising P(E | T) = g(E) exp(-E / k_B T) / Z(T), which is where the mean
+energy at T equals E, so "this structure has energy E and is most typical of T". Near a
+specific-heat peak, the mean energy changes quickly with T, so a wide band of energies has
+nearly the same most likely temperature. The column is empty (NaN in the XYZ file) for
+energies whose most likely temperature is outside `T_min` to `T_max`. The run doesn't
+support reweighting beyond that range. The energy, its value per atom, the bin and the most
+likely temperature are also in each frame's comment line.
+
+| option | meaning | default |
+|---|---|---|
+| `--lattice-constant A` | cubic lattice constant, ångström | required |
+| `--n N` | configurations to write, spread over energy | `50` |
+| `--out FILE` | the XYZ file; the table goes beside it with `.csv` | `<database name>_configs.xyz` beside the database |
+| `--t-min K`, `--t-max K` | temperature range for the most likely temperature, kelvin | the run's `T_min`, `T_max` |
+| `--n-temperatures N` | temperatures on the grid | `1000` |
+
+## 4. Your own run
 
 Copy `runs/example_alticrmo.toml`, then change the alloy, the lattice size and the output
 name. Every key is required, and unknown keys are an error, so a typo can't go unnoticed.
@@ -111,7 +151,7 @@ V = [[ 25.1, -25.1],
      [-25.1,  25.1]]
 ```
 
-## 4. Reading a run in Python
+## 5. Reading a run in Python
 
 ```python
 from pybrawl import database
