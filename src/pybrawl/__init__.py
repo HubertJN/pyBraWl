@@ -12,12 +12,15 @@ callers      run loops over the sweeps: Metropolis and annealing trajectories, W
              trajectories that can keep configurations per energy bin
 observables  per-site energy, magnetisation and Warren-Cowley short-range order
 analysis     autocorrelation, integrated autocorrelation time, Boltzmann reweighting of
-             flat-histogram samples, and picking configurations spread evenly over energy
+             flat-histogram samples, picking configurations spread evenly over energy, and
+             the temperature at which an energy is most likely
 database     one HDF5 file per Wang-Landau run: save, load and describe
 plotting     specific heat and short-range order figures
 units        unit conversions (temperature in kelvin to beta)
-cli          command-line programs, one module each: cli.run (pybrawl-run) and cli.plot
-             (pybrawl-plot), with their stages as functions
+export       configurations written as extended XYZ
+cli          command-line programs, one module each: cli.run (pybrawl-run), cli.plot
+             (pybrawl-plot) and cli.configs (pybrawl-configs), with their stages as
+             functions
 """
 
 __version__ = "0.1.0"
