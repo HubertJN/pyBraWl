@@ -1,5 +1,6 @@
 """Post-processing of Monte Carlo time series, one measurement per sweep, Boltzmann
-reweighting of flat-histogram samples, and choosing configurations from a run."""
+reweighting of flat-histogram samples, choosing configurations from a run, and the
+temperature at which an energy is most likely."""
 
 
 import numpy as np
@@ -84,3 +85,15 @@ def reweighted_specific_heat(energy, ln_g, T, n_sites):
         mean = w @ energy
         c.append(units.beta_from_kelvin(t) ** 2 * (w @ (energy - mean) ** 2) / n_sites)
     return np.array(c)
+
+
+def most_likely_temperature(energy, sample_energy, sample_ln_g, T):
+    """Return, for each of `energy`, the temperature in T (kelvin, ascending) at which that
+    energy is most likely, from flat-histogram samples; NaN outside the range T covers."""
+    # P(E | T) = g(E) exp(-beta E) / Z peaks over beta where d ln P / d beta = -E + <E> = 0,
+    # a maximum since the second derivative is -var(E): T* solves <E>(T*) = E. <E> rises
+    # with T; the running maximum only guards np.interp against noise in the last digits.
+    T = np.asarray(T, dtype=float)
+    mean = reweighted_mean(energy=sample_energy, ln_g=sample_ln_g, T=T, values=sample_energy)
+    mean = np.maximum.accumulate(mean)
+    return np.interp(energy, mean, T, left=np.nan, right=np.nan)
