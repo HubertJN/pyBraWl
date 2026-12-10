@@ -1,0 +1,27 @@
+# Run file for `pybrawl-run`: equiatomic AlTiCrMo on a 4 x 4 x 4 bcc supercell, as in
+# tutorial/example_alticrmo.ipynb. From the tutorial folder, run it with
+#     pybrawl-run runs/example_alticrmo.toml --n-proc 8
+# (8 walkers, as in the notebook). Every key is required.
+
+[run]
+alloy = "../alloys/example_alticrmo.toml"   # relative to this file
+lengths = [4, 4, 4]                         # unit cells per side
+seed = 0
+output = "alticrmo_run.h5"                  # relative to this file
+
+[annealing]
+T_max = 3000.0          # K, hottest first
+T_min = 50.0            # K
+n_temperatures = 30     # geometrically spaced from T_max to T_min
+n_burn = 500            # sweeps per temperature
+n_samples = 1000        # sweeps per temperature
+
+[wang_landau]
+n_bins = 250            # including two spare bins below the lowest annealing energy
+setup = 500_000         # sweeps per walker
+warm_up = 100           # Metropolis sweeps at T_max before Wang-Landau
+
+[sampler]
+n_burn = 500            # sweeps
+n_samples = 250_000     # samples, one per sweep
+configs_per_bin = 4     # configurations kept per energy bin
