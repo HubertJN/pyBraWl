@@ -11,3 +11,5 @@ __pycache__/
 .ipynb_checkpoints/
 test.csv
 *.h5
+SKILLS.md
+*_figures/
