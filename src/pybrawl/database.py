@@ -2,7 +2,8 @@
 samples, with the kept configurations if any.
 
 save_wang_landau  write a run
-load_wang_landau  read it back, the samples as the DataFrame the sampler returns
+load_wang_landau  read it back, the samples as the DataFrame the sampler returns and as
+                  plain arrays
 describe          a printable summary of what a file holds
 
 Layout: root attrs `pybrawl_version`, `created`, `seed`; `/settings` attrs; `/alloy` attr
@@ -97,8 +98,10 @@ def save_wang_landau(path, alloy_file, lengths, n_sites, e_min, bin_width, n_bin
 def load_wang_landau(path):
     """Return a run written by `save_wang_landau` as a dict: the saved names, `lattice`,
     `positions`, `supercell`, `alloy` (the Alloy rebuilt from the stored text), `alloy_toml`,
-    `samples` as the sampler's DataFrame, its `ln_g` column rebuilt, and `units`, by path
-    such as "wang_landau/e_min"; `configs` and `config_energy` are None if absent.
+    `samples` as the sampler's DataFrame, its `ln_g` column rebuilt, `sample_arrays` with
+    each stored column as one array (e.g. `asro` of shape (n_samples, n_shells, n_species,
+    n_species)), and `units`, by path such as "wang_landau/e_min"; `configs` and
+    `config_energy` are None if absent.
     """
     with h5py.File(path, "r") as f:
         run = {
@@ -118,10 +121,11 @@ def load_wang_landau(path):
         run |= {name: _plain(wl.attrs[name]) for name in ("e_min", "bin_width", "n_bins")}
         run |= {name: wl[name][()] for name in ("ln_g", "halving_sweeps", "halving_log_f")}
 
-        columns = {}
-        for name in f["samples"].attrs["columns"]:
-            values = f["samples"][name][()]
-            columns[name] = values if values.ndim == 1 else list(values)
+        run["sample_arrays"] = {name: f["samples"][name][()]
+                                for name in f["samples"].attrs["columns"]}
+        # The DataFrame holds a multi-dimensional observable as one array per row.
+        columns = {name: values if values.ndim == 1 else list(values)
+                   for name, values in run["sample_arrays"].items()}
         if "configs" in f:
             run["configs"] = f["configs"]["species"][()]
             run["config_energy"] = f["configs"]["energy"][()]
