@@ -18,7 +18,7 @@ n_samples = 1000        # sweeps per temperature
 
 [wang_landau]
 n_bins = 250            # including two spare bins below the lowest annealing energy
-setup = 500_000         # sweeps per walker
+setup = 1_000_000       # sweeps per walker
 warm_up = 100           # Metropolis sweeps at T_max before Wang-Landau
 
 [sampler]
