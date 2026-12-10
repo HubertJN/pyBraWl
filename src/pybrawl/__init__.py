@@ -16,6 +16,8 @@ analysis     autocorrelation, integrated autocorrelation time, Boltzmann reweigh
 database     one HDF5 file per Wang-Landau run: save, load and describe
 plotting     specific heat and short-range order figures
 units        unit conversions (temperature in kelvin to beta)
+cli          command-line programs, one module each: cli.run (pybrawl-run) and cli.plot
+             (pybrawl-plot), with their stages as functions
 """
 
 __version__ = "0.1.0"
