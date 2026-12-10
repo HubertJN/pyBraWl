@@ -17,11 +17,11 @@ dependencies = [
     "pandas",
     "tqdm",
     "h5py",
+    "matplotlib",
 ]
 
 [project.optional-dependencies]
 notebooks = [
-    "matplotlib",
     "ipykernel",
     "ipywidgets",
 ]

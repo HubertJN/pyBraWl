@@ -1,4 +1,4 @@
-"""Figures from reweighted averages. Needs matplotlib (the `notebooks` extra).
+"""Figures from reweighted averages.
 
 specific_heat_asro  specific heat with the Warren-Cowley short-range order of a shell
 """
@@ -15,13 +15,14 @@ ASRO_COLOURS = matplotlib.colormaps["tab20"].colors
 
 
 def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=".",
-                       usetex=False, figsize=(8, 5), fontsize=15):
+                       usetex=False, figsize=(8, 5), fontsize=15, formats=("svg", "pdf")):
     """Plot C_V against T with alpha^pq of a shell on a second axis, one figure per shell in
     `shells` (1 = nearest neighbours), all with the same alpha axis limits.
 
     C is per atom in k_B and asro is (n_T, n_shells, n_species, n_species). Returns the
-    figures; with save, also writes each to `directory` as asro_shell<n>.svg. usetex renders
-    the text with LaTeX; fontsize is the base font size in points (None keeps matplotlib's).
+    figures; with save, also writes each to `directory` as asro_shell<n>.<format> for each of
+    `formats`. usetex renders the text with LaTeX; fontsize is the base font size in points
+    (None keeps matplotlib's).
     """
     T, C, asro = np.asarray(T), np.asarray(C), np.asarray(asro)
     n_species = asro.shape[-1]
@@ -55,7 +56,8 @@ def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=
             # Draw inside the rc context, so every label is rendered the same way.
             fig.canvas.draw()
             if save:
-                fig.savefig(Path(directory) / f"asro_shell{shell}.svg")
+                for fmt in formats:
+                    fig.savefig(Path(directory) / f"asro_shell{shell}.{fmt}")
             figures.append(fig)
     return figures
 

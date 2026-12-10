@@ -36,7 +36,7 @@ pip install -e ".[notebooks,dev]"
 pytest
 ```
 
-`notebooks` adds what the example notebook needs (matplotlib, Jupyter), and `dev` adds
+`notebooks` adds what the tutorial notebook needs (Jupyter), and `dev` adds
 pytest and ruff.
 
 ## Quick start

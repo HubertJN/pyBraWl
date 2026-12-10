@@ -14,7 +14,7 @@ observables  per-site energy, magnetisation and Warren-Cowley short-range order
 analysis     autocorrelation, integrated autocorrelation time, Boltzmann reweighting of
              flat-histogram samples, and picking configurations spread evenly over energy
 database     one HDF5 file per Wang-Landau run: save, load and describe
-plotting     specific heat and short-range order figures (needs matplotlib)
+plotting     specific heat and short-range order figures
 units        unit conversions (temperature in kelvin to beta)
 """
 
