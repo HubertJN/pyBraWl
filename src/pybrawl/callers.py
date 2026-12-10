@@ -151,7 +151,7 @@ def wang_landau(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0, log_f_
             if in_one_over_t:
                 seen |= hist > 0
                 log_f = seen.sum() / n_moves
-                bar.set_postfix(log_f=log_f)
+                bar.set_postfix(log_f=log_f, refresh=False)
             else:
                 # Ready once every bin known at the previous round has been visited since
                 # the last halving; then add the bins found since.
@@ -165,7 +165,7 @@ def wang_landau(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0, log_f_
                         log_f = seen.sum() / n_moves
                     halving_sweeps.append(n_sweeps)
                     halving_log_f.append(log_f)
-                    bar.set_postfix(log_f=log_f)
+                    bar.set_postfix(log_f=log_f, refresh=False)
 
     if log_f > log_f_fin and not in_one_over_t:
         warnings.warn(f"stopped after {max_sweeps} sweeps with log f = {log_f}, above "
