@@ -13,3 +13,5 @@ test.csv
 *.h5
 SKILLS.md
 *_figures/
+*_configs.xyz
+*_configs.csv
