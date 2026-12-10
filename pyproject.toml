@@ -33,6 +33,7 @@ dev = [
 [project.scripts]
 pybrawl-run = "pybrawl.cli.run:main"
 pybrawl-plot = "pybrawl.cli.plot:main"
+pybrawl-configs = "pybrawl.cli.configs:main"
 
 [project.urls]
 Repository = "https://github.com/HubertJN/pyBraWl"
