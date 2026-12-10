@@ -7,7 +7,7 @@ import pytest
 
 from pybrawl import alloy
 
-ALLOY_FILE = Path(__file__).parent.parent / "alloys" / "example_alticrmo.toml"
+ALLOY_FILE = Path(__file__).parent.parent / "tutorial" / "alloys" / "example_alticrmo.toml"
 
 
 def test_alloy_from_text_matches_file():

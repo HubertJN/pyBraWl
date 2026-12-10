@@ -16,7 +16,7 @@ from pybrawl import (
     observables,
 )
 
-ALLOY_FILE = Path(__file__).parent.parent / "alloys" / "example_alticrmo.toml"
+ALLOY_FILE = Path(__file__).parent.parent / "tutorial" / "alloys" / "example_alticrmo.toml"
 LENGTHS = (2, 2, 2)
 TOTAL_ENERGY = "meV, total over all sites (not per atom)"
 
