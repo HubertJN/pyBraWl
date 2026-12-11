@@ -264,7 +264,7 @@ def anneal(spec, mdl, rng, T_max, T_min, n_temperatures, n_burn, n_samples):
         (index in the ladder) and `T` (K).
     """
     species, energy = _random_start(spec=spec, mdl=mdl, rng=rng)
-    print(f"random start: E / N = {energy / mdl.n_sites:.2f} meV")
+    print(f"random start: E / N = {energy / mdl.n_sites:.2f} meV / atom")
     temperatures = np.geomspace(T_max, T_min, n_temperatures)
     betas = np.array([units.beta_from_kelvin(T_kelvin=T) for T in temperatures])
     trajectory = callers.annealing(species=species, energy=energy, rng=rng, model=mdl,
@@ -303,7 +303,7 @@ def energy_range(anneal, T_max, n_bins, n_sites):
     bin_width = (e_top - e_bottom) / (n_bins - 3)
     e_min = e_bottom - 2 * bin_width   # centre of bin 0
     print(f"range {e_bottom / n_sites:.2f} to {e_top / n_sites:.2f} meV / atom, "
-          f"{n_bins} bins of {bin_width / n_sites:.2f} meV")
+          f"{n_bins} bins of {bin_width / n_sites:.2f} meV / atom")
     return e_min, bin_width
 
 
@@ -387,9 +387,9 @@ def coverage(ln_g, e_min, bin_width, anneal, n_sites):
     bin_energy = e_min + bin_width * np.arange(len(ln_g))
     e_low, e_high = bin_energy[np.isfinite(ln_g)][[0, -1]] / n_sites
     e_bottom = anneal["energy"].min() / n_sites
-    print(f"visited: E / N from {e_low:.2f} to {e_high:.2f} meV")
-    print(f"lowest annealing energy {e_bottom:.2f} meV, {e_low - e_bottom:.2f} meV / atom "
-          "below the ln g used")
+    print(f"visited: E / N from {e_low:.2f} to {e_high:.2f} meV / atom")
+    print(f"lowest annealing energy {e_bottom:.2f} meV / atom, "
+          f"{e_low - e_bottom:.2f} meV / atom below the ln g used")
     means = anneal.groupby("T")["energy"].mean() / n_sites
     below = means.index[means < e_low]
     if len(below):
