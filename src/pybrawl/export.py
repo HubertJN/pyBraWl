@@ -9,10 +9,24 @@ import numpy as np
 def write_extxyz(path, species, elements, positions, supercell, lattice_constant, info):
     """Write configurations to `path` as extended XYZ, one frame per row of `species`.
 
-    `species` is (n_frames, n_sites) indices into `elements`; `positions` (n_sites, 3) and
-    `supercell` (box vectors as rows) are in lattice constants, written in angstrom with
-    `lattice_constant` in angstrom. `info` holds one dict per frame of extra comment-line
-    fields, such as energies.
+    Positions and box vectors are written in angstrom, with periodic boundaries.
+
+    Parameters
+    ----------
+    path : path-like
+        File to write, overwritten if it exists.
+    species : (n_frames, n_sites) array_like of int
+        Configurations, indices into `elements`.
+    elements : sequence of str
+        Element symbols, indexed by species.
+    positions : (n_sites, 3) array_like
+        Site positions, lattice constants.
+    supercell : (3, 3) array_like
+        Box vectors as rows, lattice constants.
+    lattice_constant : float
+        Lattice constant, angstrom.
+    info : sequence of dict
+        One dict per frame of extra comment-line fields by name, such as energies.
     """
     species = np.asarray(species)
     xyz = np.asarray(positions, dtype=float) * lattice_constant

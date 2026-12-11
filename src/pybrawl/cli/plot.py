@@ -18,8 +18,22 @@ from pybrawl.cli import header
 
 
 def thermodynamics(run, T):
-    """Return (C, asro) at each temperature in T (kelvin): the specific heat per atom in k_B
-    and <alpha>, (len(T), n_shells, n_species, n_species), from a loaded run."""
+    """Return the specific heat and the mean Warren-Cowley parameters of a run at each `T`.
+
+    Parameters
+    ----------
+    run : dict
+        A run loaded by `pybrawl.database.load_wang_landau`, with `asro` samples.
+    T : (n_T,) ndarray
+        Temperatures, K.
+
+    Returns
+    -------
+    C : (n_T,) ndarray
+        Specific heat per atom, in units of k_B.
+    asro : (n_T, n_shells, n_species, n_species) ndarray
+        Boltzmann average of the Warren-Cowley parameters alpha[n, p, q] at each temperature.
+    """
     energy = run["sample_arrays"]["energy"]
     ln_g = run["samples"]["ln_g"].to_numpy()
     C = analysis.reweighted_specific_heat(energy=energy, ln_g=ln_g, T=T,
@@ -30,14 +44,45 @@ def thermodynamics(run, T):
 
 
 def peaks(T, C):
-    """Return the temperatures of the local maxima of C inside the grid T."""
+    """Return the temperatures of the local maxima of `C` inside the grid `T`.
+
+    The end points of the grid are never returned.
+
+    Parameters
+    ----------
+    T : (n_T,) array_like
+        Temperature grid, K.
+    C : (n_T,) array_like
+        Specific heat at each temperature in `T`.
+
+    Returns
+    -------
+    ndarray
+        Temperatures of the local maxima, K, in the order of `T`.
+    """
     T, C = np.asarray(T), np.asarray(C)
     inside = (C[1:-1] > C[:-2]) & (C[1:-1] >= C[2:])
     return T[1:-1][inside]
 
 
 def main(argv=None):
-    """Entry point of `pybrawl-plot`."""
+    """Entry point of `pybrawl-plot`.
+
+    Writes `asro_shell<n>.svg` and `asro_shell<n>.pdf` for each chosen shell to the output
+    folder, created if missing, and prints their paths and the temperatures of the C_V peaks.
+
+    Parameters
+    ----------
+    argv : sequence of str or None, default None
+        Command-line arguments; None reads `sys.argv`.
+
+    Raises
+    ------
+    SystemExit
+        Through argparse, on bad arguments or shells, a missing database, a database
+        without `asro` samples, or a missing `T_MIN`/`T_MAX` setting with no
+        `--t-min`/`--t-max` given.
+    """
     parser = argparse.ArgumentParser(
         prog="pybrawl-plot",
         description="Plot the specific heat with the Warren-Cowley short-range order of each "

@@ -6,7 +6,23 @@ K_B = 8.617333262e-2
 
 
 def beta_from_kelvin(T_kelvin):
-    """Return beta = 1 / (k_B T) in 1/meV for a positive temperature in kelvin."""
+    """Return beta = 1 / (k_B T) in 1/meV for a positive temperature in kelvin.
+
+    Parameters
+    ----------
+    T_kelvin : float
+        Temperature, K.
+
+    Returns
+    -------
+    float
+        beta, 1/meV.
+
+    Raises
+    ------
+    ValueError
+        If `T_kelvin` <= 0.
+    """
     if T_kelvin <= 0:
         raise ValueError(f"Temperature must be positive, got {T_kelvin} K")
 

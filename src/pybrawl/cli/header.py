@@ -50,8 +50,18 @@ def _now():
 
 
 def start(program):
-    """Print the banner for the command `program` and the start time; return the clock
-    reading to pass to `finish`."""
+    """Print the banner for the command `program` and the start time.
+
+    Parameters
+    ----------
+    program : str
+        Name of the command, shown in the banner's title line.
+
+    Returns
+    -------
+    float
+        Reading of `time.perf_counter`, s, to pass to `finish`.
+    """
     print()
     _rule("=")
     print(f"pyBraWl version {pybrawl.__version__}: {program}".center(WIDTH).rstrip())
@@ -73,7 +83,13 @@ def start(program):
 
 
 def finish(started):
-    """Print the finish time and the wall-clock time since `started`, from `start`."""
+    """Print the finish time and the wall-clock time since `started`.
+
+    Parameters
+    ----------
+    started : float
+        Clock reading returned by `start`, s.
+    """
     print()
     _rule("=")
     print(f"This run finished at {_now()}".center(WIDTH).rstrip())
@@ -84,6 +100,12 @@ def finish(started):
 
 
 def section(title):
-    """Print `title` centred in a rule of dashes SECTION_WIDTH long, to open a stage."""
+    """Print `title` centred in a rule of dashes `SECTION_WIDTH` long, to open a stage.
+
+    Parameters
+    ----------
+    title : str
+        Name of the stage.
+    """
     print("\n")
     print(f" {title} ".center(SECTION_WIDTH, "-"))

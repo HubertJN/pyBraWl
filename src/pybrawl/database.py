@@ -34,9 +34,51 @@ def save_wang_landau(path, alloy_file, lengths, n_sites, e_min, bin_width, n_bin
                      config_energy=None, seed=None, settings=None, units=None):
     """Write a Wang-Landau run and its sampler output to the HDF5 file `path`.
 
-    `alloy_file` is stored as its text, not its path. `settings` is a dict of run
-    settings, each stored as an attribute (paths as text). `units` gives the units of
-    settings and of sample columns other than energy, by name, e.g. {"T_MAX": "K"}.
+    The alloy is stored as its TOML text, not its path. Site positions and the supercell are
+    built from the alloy's lattice and stored with them. The `ln_g` column of `samples` is
+    not stored; `load_wang_landau` rebuilds it.
+
+    Parameters
+    ----------
+    path : path-like
+        HDF5 file to write, overwritten if it exists.
+    alloy_file : path-like
+        TOML alloy definition of the run.
+    lengths : tuple of int
+        Unit cells per side, 2 or 3 entries.
+    n_sites : int
+        Number of lattice sites.
+    e_min : float
+        Centre of bin 0, meV, total over all sites.
+    bin_width : float
+        Energy bin width, meV, total over all sites.
+    n_bins : int
+        Number of energy bins.
+    ln_g : (n_bins,) ndarray
+        ln of the number of states in each bin, up to a constant; -inf for unvisited bins.
+    halving_sweeps : ndarray
+        Sweeps per walker at each halving of log f and at the end, from
+        `callers.wang_landau`.
+    halving_log_f : ndarray
+        log f at each halving and at the end.
+    samples : pandas.DataFrame
+        Samples from `callers.wang_landau_sampler`, one row per sample.
+    configs : (n_bins, configs_per_bin, n_sites) ndarray of int or None, default None
+        Kept configurations, indices into the alloy's elements.
+    config_energy : (n_bins, configs_per_bin) ndarray or None, default None
+        Energies of `configs`, meV, total over all sites; NaN for empty slots.
+    seed : int or None, default None
+        Random seed of the run.
+    settings : dict or None, default None
+        Run settings by name, each stored as an attribute (paths as text).
+    units : dict or None, default None
+        Units of settings and of sample columns other than energy, by name, e.g.
+        {"T_MAX": "K"}.
+
+    Raises
+    ------
+    ValueError
+        If the lattice with `lengths` does not have `n_sites` sites.
     """
     units = units or {}
     with h5py.File(path, "w") as f:
@@ -96,12 +138,42 @@ def save_wang_landau(path, alloy_file, lengths, n_sites, e_min, bin_width, n_bin
 
 
 def load_wang_landau(path):
-    """Return a run written by `save_wang_landau` as a dict: the saved names, `lattice`,
-    `positions`, `supercell`, `alloy` (the Alloy rebuilt from the stored text), `alloy_toml`,
-    `samples` as the sampler's DataFrame, its `ln_g` column rebuilt, `sample_arrays` with
-    each stored column as one array (e.g. `asro` of shape (n_samples, n_shells, n_species,
-    n_species)), and `units`, by path such as "wang_landau/e_min"; `configs` and
-    `config_energy` are None if absent.
+    """Return a run written by `save_wang_landau` as a dict.
+
+    The `ln_g` column of `samples` is rebuilt from the stored ln g and each sample's energy
+    bin, and `alloy` from the stored TOML text.
+
+    Parameters
+    ----------
+    path : path-like
+        HDF5 file written by `save_wang_landau`.
+
+    Returns
+    -------
+    run : dict
+        With the keys:
+
+        - file: `pybrawl_version` (str), `created` (str, ISO 8601 UTC), `seed` (int or
+          None), `settings` (dict of the run settings by name).
+        - alloy: `alloy_toml` (str, the TOML text), `alloy` (`Alloy` rebuilt from it).
+        - lattice: `lattice` (str, its name), `lengths` (tuple of int, unit cells per side),
+          `n_sites` (int), `positions` ((n_sites, d) ndarray, lattice constants, row i the
+          site with flat index i), `supercell` ((d, d) ndarray, box vectors as rows, lattice
+          constants), with d = 2 or 3.
+        - Wang-Landau: `e_min` (float, centre of bin 0, meV), `bin_width` (float, meV),
+          `n_bins` (int), `ln_g` ((n_bins,) ndarray, -inf for unvisited bins),
+          `halving_sweeps` and `halving_log_f` (ndarray, sweeps per walker and log f at
+          each halving and at the end).
+        - samples: `samples` (pandas.DataFrame as `callers.wang_landau_sampler` returns it,
+          with its `ln_g` column), `sample_arrays` (dict of each stored column as one
+          array, e.g. `energy` of shape (n_samples,) and `asro` of shape (n_samples,
+          n_shells, n_species, n_species)).
+        - configurations: `configs` ((n_bins, configs_per_bin, n_sites) ndarray of int,
+          indices into the alloy's elements) and `config_energy` ((n_bins,
+          configs_per_bin) ndarray, meV, NaN for empty slots); both None if not kept.
+        - `units` (dict of unit strings by path, such as "wang_landau/e_min").
+
+        Energies are meV, total over all sites.
     """
     with h5py.File(path, "r") as f:
         run = {
@@ -141,8 +213,21 @@ def load_wang_landau(path):
 
 
 def describe(path):
-    """Return a printable summary of an HDF5 file: every group with its attributes, and
-    every dataset with its shape, type and size on disk, each with its units in brackets."""
+    """Return a printable summary of an HDF5 file.
+
+    Lists every group with its attributes, and every dataset with its shape, type and size
+    on disk, each with its units in brackets.
+
+    Parameters
+    ----------
+    path : path-like
+        HDF5 file, such as one written by `save_wang_landau`.
+
+    Returns
+    -------
+    str
+        The summary, one line per group, attribute and dataset.
+    """
     lines = [f"{path}  ({_size(Path(path).stat().st_size)})"]
 
     def attributes(obj, indent):

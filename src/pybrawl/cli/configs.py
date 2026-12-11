@@ -17,8 +17,27 @@ from pybrawl.cli import header
 
 
 def pick(run, n, T):
-    """Return a DataFrame of n configurations of a loaded run, spread over energy and sorted
-    by it (frame, bin, energies and most likely temperature in T), and their species."""
+    """Return a table of `n` kept configurations of a run, spread over energy, and their species.
+
+    The configurations are sorted by energy; all are returned if fewer than `n` were kept.
+
+    Parameters
+    ----------
+    run : dict
+        A run loaded by `pybrawl.database.load_wang_landau`, with kept configurations.
+    n : int
+        Number of configurations to pick.
+    T : (n_T,) ndarray
+        Ascending temperature grid for the most likely temperature, K.
+
+    Returns
+    -------
+    table : pandas.DataFrame
+        One row per configuration, with columns `frame` (0, 1, ...), `bin`, `energy_meV`
+        (total), `energy_per_atom_meV` and `T_most_likely_K` (NaN outside the range of `T`).
+    species : (n_picked, n_sites) ndarray
+        Species index at each site of each configuration, in the order of `table`.
+    """
     config_energy = run["config_energy"]
     idx = analysis.spread_over_energy(energy=config_energy, n=n)
     energy = config_energy.ravel()[idx]
@@ -36,7 +55,23 @@ def pick(run, n, T):
 
 
 def main(argv=None):
-    """Entry point of `pybrawl-configs`."""
+    """Entry point of `pybrawl-configs`.
+
+    Writes the extended XYZ file and its CSV table, creating the output's folder if missing,
+    and prints the table.
+
+    Parameters
+    ----------
+    argv : sequence of str or None, default None
+        Command-line arguments; None reads `sys.argv`.
+
+    Raises
+    ------
+    SystemExit
+        Through argparse, on bad arguments, a missing database, a database without kept
+        configurations or not on a 3D lattice, or a missing `T_MIN`/`T_MAX` setting with no
+        `--t-min`/`--t-max` given.
+    """
     parser = argparse.ArgumentParser(
         prog="pybrawl-configs",
         description="Write configurations kept by a pybrawl-run run, spread evenly over "

@@ -23,8 +23,10 @@ from pybrawl import sweeps
 
 
 def _sample_columns(n_samples, observables):
-    """Return an empty energy array and an empty list per observable. Lists let pandas
-    keep each observable's own type, such as int for a magnetisation."""
+    """Return an empty energy array and an empty list per observable.
+
+    Lists let pandas keep each observable's own type, such as int for a magnetisation.
+    """
     columns = {"energy": np.empty(n_samples, dtype=float)}
     for name in observables:
         columns[name] = []
@@ -40,8 +42,37 @@ def _record(columns, t, energy, species, observables):
 
 def metropolis(species, energy, rng, model, beta, n_burn, n_samples, observables=None,
                progress=True):
-    """Return a Metropolis trajectory at `beta`, one sample per sweep after n_burn sweeps.
-    `species` is changed in place."""
+    """Return a Metropolis trajectory at `beta`, one sample per sweep after `n_burn` sweeps.
+
+    `species` is changed in place.
+
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Starting configuration, species index per site; changed in place.
+    energy : float
+        Energy of `species`, meV, total over all sites.
+    rng : numpy.random.Generator
+        Source of random numbers.
+    model : pybrawl.model.Model
+        Geometry, interactions, proposal and energy change.
+    beta : float
+        Inverse temperature, 1/meV.
+    n_burn : int
+        Sweeps run before sampling.
+    n_samples : int
+        Samples to record, one per sweep.
+    observables : dict or None, default None
+        Name -> callable(species) -> number, evaluated at each sample.
+    progress : bool, default True
+        Show a tqdm progress bar.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per sample: `energy` (meV, total over all sites) and one column per
+        observable.
+    """
     observables = observables or {}
     columns = _sample_columns(n_samples, observables)
 
@@ -55,11 +86,37 @@ def metropolis(species, energy, rng, model, beta, n_burn, n_samples, observables
 
 def annealing(species, energy, rng, model, beta_r, n_burn, n_samples, observables=None,
               progress=True):
-    """Return a Metropolis trajectory down `beta_r`, hottest first, carrying the
-    configuration from one beta to the next.
+    """Return a Metropolis trajectory down `beta_r`, hottest first.
 
-    Each beta gets n_burn sweeps, then n_samples samples; `rung` indexes beta_r. `species`
-    is changed in place.
+    The configuration carries from one beta to the next. Each beta gets `n_burn` sweeps,
+    then `n_samples` samples. `species` is changed in place.
+
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Starting configuration, species index per site; changed in place.
+    energy : float
+        Energy of `species`, meV, total over all sites.
+    rng : numpy.random.Generator
+        Source of random numbers.
+    model : pybrawl.model.Model
+        Geometry, interactions, proposal and energy change.
+    beta_r : (n_T,) ndarray
+        Inverse temperatures, 1/meV, in any order; run from smallest to largest.
+    n_burn : int
+        Sweeps run at each beta before sampling.
+    n_samples : int
+        Samples to record at each beta, one per sweep.
+    observables : dict or None, default None
+        Name -> callable(species) -> number, evaluated at each sample.
+    progress : bool, default True
+        Show a tqdm progress bar.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per sample: `energy` (meV, total over all sites), one column per
+        observable, and `rung`, the index into `beta_r` of the sample's beta.
     """
     observables = observables or {}
     order = np.argsort(beta_r)
@@ -80,22 +137,65 @@ def annealing(species, energy, rng, model, beta_r, n_burn, n_samples, observable
 
 def wang_landau(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0, log_f_fin=1e-5,
                 sync_every=100, max_sweeps=10**8, n_threads=None, progress=True):
-    """Estimate ln g(E) by Wang-Landau, with walkers sharing ln g in parallel threads and
-    ln g reset from the transition matrix in the 1/t stage.
+    """Estimate ln g(E) by Wang-Landau, with walkers sharing ln g in parallel threads.
 
-    Returns (ln_g, sweeps, log_f, walkers): ln_g on bins centred on e_min + b * bin_width,
-    smallest entry 0 and -inf where never visited; the sweep count per walker and log f at
-    each halving and at the end; and each walker's final (species, energy). `starts` holds
-    one (species, energy) per walker; one walker is the serial case. The result depends
-    only on the seed, not on n_threads.
+    One walker is the serial case. The result depends only on the seed, not on
+    `n_threads`. Stops once log f reaches `log_f_fin` or after `max_sweeps` per walker.
 
-    Walkers run sync_every sweeps on copies of ln g, then merge in walker order. log f
+    Parameters
+    ----------
+    starts : list of tuple
+        One (species, energy) per walker: (n_sites,) ndarray of int8 and its energy, meV,
+        total over all sites. The arrays are copied, not changed.
+    rng : numpy.random.Generator
+        Spawns one generator per walker.
+    model : pybrawl.model.Model
+        Geometry, interactions, proposal and energy change.
+    e_min, bin_width : float
+        Centre of bin 0 and bin width, meV; bin b is centred on e_min + b * bin_width.
+    n_bins : int
+        Number of energy bins.
+    log_f0 : float, default 1.0
+        Starting ln f, dimensionless.
+    log_f_fin : float, default 1e-5
+        ln f at which to stop.
+    sync_every : int, default 100
+        Sweeps per walker between merges of ln g.
+    max_sweeps : int, default 10**8
+        Most sweeps per walker.
+    n_threads : int or None, default None
+        Threads to run walkers in; None for min(n_walkers, CPU count).
+    progress : bool, default True
+        Show a tqdm progress bar.
+
+    Returns
+    -------
+    ln_g : (n_bins,) ndarray
+        ln g per bin, smallest entry 0 and -inf where never visited.
+    sweeps : ndarray of int
+        Sweeps per walker at each halving of log f and at the end.
+    log_f : ndarray of float
+        ln f after each halving and at the end, matching `sweeps`.
+    walkers : list of tuple
+        Each walker's final (species, energy).
+
+    Warns
+    -----
+    UserWarning
+        If `max_sweeps` is reached with log f above `log_f_fin` before the 1/t stage.
+
+    Notes
+    -----
+    Walkers run `sync_every` sweeps on copies of ln g, then merge in walker order. log f
     halves once every known bin has been revisited, until it falls below N_E / t, then
-    follows N_E / t. In that stage, and once at the end, ln g is reset from the counts of
-    proposed moves (`ln_g_from_transitions`). Stops at log_f_fin or max_sweeps per walker.
+    follows N_E / t (N_E bins visited, t moves proposed over all walkers). In that stage,
+    and once at the end, ln g is reset from the counts of proposed moves
+    (`ln_g_from_transitions`).
 
-    Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001); 1/t: Belardinelli and Pereyra,
-    J. Chem. Phys. 127, 184105 (2007).
+    References
+    ----------
+    .. [1] Wang and Landau, Phys. Rev. Lett. 86, 2050 (2001).
+    .. [2] Belardinelli and Pereyra, J. Chem. Phys. 127, 184105 (2007) (1/t).
     """
     walkers = [(species.copy(), energy) for species, energy in starts]
     rngs = rng.spawn(len(walkers))
@@ -112,8 +212,7 @@ def wang_landau(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0, log_f_
     in_one_over_t = False
 
     def run_walker(w, n):
-        """Run walker w for n sweeps on a copy of ln g; return (energy, its ln g, its
-        histogram)."""
+        """Run walker w for n sweeps on a copy of ln g; return (energy, ln g, histogram)."""
         species, energy = walkers[w]
         local_ln_g = ln_g.copy()
         local_hist = np.zeros(n_bins, dtype=np.int64)
@@ -184,12 +283,23 @@ def wang_landau(starts, rng, model, e_min, bin_width, n_bins, log_f0=1.0, log_f_
 
 
 def ln_g_from_transitions(counts):
-    """Estimate ln g from counts[b, b'] of moves proposed from bin b to bin b'.
+    """Estimate ln g from `counts[b, b']` of moves proposed from bin b to bin b'.
 
-    Weighted least squares on the pairs of bins with moves proposed both ways. Returns ln g
-    with smallest entry 0, and -inf on bins not linked to the busiest one.
+    Weighted least squares on the pairs of bins with moves proposed both ways.
 
-    Fenwick, J. Chem. Phys. 125, 144905 (2006).
+    Parameters
+    ----------
+    counts : (n_bins, n_bins) ndarray of int64
+        Counts of moves proposed from bin b to bin b'.
+
+    Returns
+    -------
+    (n_bins,) ndarray
+        ln g with smallest entry 0, and -inf on bins not linked to the busiest one.
+
+    References
+    ----------
+    .. [1] Fenwick, J. Chem. Phys. 125, 144905 (2006).
     """
     C = counts.astype(float)
     n_bins = len(C)
@@ -236,15 +346,55 @@ def ln_g_from_transitions(counts):
 def wang_landau_sampler(species, energy, rng, model, e_min, bin_width, n_bins, ln_g,
                         n_burn=1000, n_samples=10000, observables=None, configs_per_bin=0,
                         progress=True):
-    """Return a flat-histogram trajectory with `ln_g` (from `wang_landau`) fixed, one sample
-    per sweep.
+    """Return a flat-histogram trajectory with `ln_g` fixed, one sample per sweep.
 
     Samples have probability proportional to 1 / g(E), so a Boltzmann average at beta
     weights them by exp(-beta E + ln_g), ln_g being their `ln_g` column. Bins with
     ln_g = -inf are never entered. `species` is changed in place.
 
-    With configs_per_bin = m > 0, also keeps up to m configurations per bin by reservoir
-    sampling, and returns (samples, configs, config_energy); empty slots have NaN energy.
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Starting configuration, species index per site; changed in place.
+    energy : float
+        Energy of `species`, meV, total over all sites.
+    rng : numpy.random.Generator
+        Source of random numbers.
+    model : pybrawl.model.Model
+        Geometry, interactions, proposal and energy change.
+    e_min, bin_width : float
+        Centre of bin 0 and bin width, meV; bin b is centred on e_min + b * bin_width.
+    n_bins : int
+        Number of energy bins.
+    ln_g : (n_bins,) ndarray
+        ln g per bin from `wang_landau`, dimensionless; -inf where never visited.
+    n_burn : int, default 1000
+        Sweeps run before sampling.
+    n_samples : int, default 10000
+        Samples to record, one per sweep.
+    observables : dict or None, default None
+        Name -> callable(species) -> number, evaluated at each sample.
+    configs_per_bin : int, default 0
+        Configurations m to keep per bin by reservoir sampling; 0 keeps none.
+    progress : bool, default True
+        Show a tqdm progress bar.
+
+    Returns
+    -------
+    samples : pandas.DataFrame
+        One row per sample: `energy` (meV, total over all sites), one column per
+        observable, and `ln_g`, ln g of the sample's bin. Returned alone when
+        `configs_per_bin` is 0.
+    configs : (n_bins, m, n_sites) ndarray of int8
+        Kept configurations per bin; returned only when `configs_per_bin` = m > 0.
+    config_energy : (n_bins, m) ndarray
+        Their energies, meV, total over all sites; NaN for empty slots. Returned only when
+        `configs_per_bin` = m > 0.
+
+    Raises
+    ------
+    ValueError
+        If `configs_per_bin` is negative.
     """
     # A move into a bin with ln_g = +inf has acceptance exp(-inf) = 0: unvisited bins
     # stay unvisited. With -inf the walker would enter them and never leave.

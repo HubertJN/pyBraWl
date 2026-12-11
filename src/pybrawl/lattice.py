@@ -34,8 +34,24 @@ SHELL_TOL = 1e-9
 
 
 class ShellTable(NamedTuple):
-    """Neighbour table: row i lists the neighbours of site i shell by shell, and
-    `shell_of_column` gives the 0-based shell of each column, for indexing V."""
+    """Neighbour table of a periodic lattice, grouped into coordination shells.
+
+    Row i of `table` lists the neighbours of site i shell by shell, and `shell_of_column`
+    gives the 0-based shell of each column, for indexing V.
+
+    Attributes
+    ----------
+    table : (n_sites, z_total) ndarray of int64
+        Flat indices of the neighbours of each site; z_total is the sum of `shell_sizes`.
+    shell_of_column : (z_total,) ndarray of int64
+        0-based shell of each column of `table`.
+    shell_sizes : (n_shells,) ndarray of int64
+        Coordination number of each shell.
+    shell_distances : (n_shells,) ndarray
+        Radius of each shell, in lattice constants.
+    n_basis : int
+        Number of sites per conventional cell.
+    """
 
     table: np.ndarray
     shell_of_column: np.ndarray
@@ -45,7 +61,24 @@ class ShellTable(NamedTuple):
 
 
 def site_index(x, y, z, Lx, Ly, Lz, b=0, n_basis=1):
-    """Return the flat index of basis atom b in cell (x, y, z), wrapping the cell."""
+    """Return the flat index of basis atom b in cell (x, y, z), wrapping the cell.
+
+    Parameters
+    ----------
+    x, y, z : int
+        Cell coordinates; wrapped periodically into the box.
+    Lx, Ly, Lz : int
+        Box size in cells along each axis.
+    b : int, default 0
+        Basis atom within the cell.
+    n_basis : int, default 1
+        Number of sites per cell.
+
+    Returns
+    -------
+    int
+        ((x * Ly + y) * Lz + z) * n_basis + b, with x, y, z wrapped.
+    """
     x = x % Lx
     y = y % Ly
     z = z % Lz
@@ -54,7 +87,25 @@ def site_index(x, y, z, Lx, Ly, Lz, b=0, n_basis=1):
 
 
 def structure_3d(name):
-    """Return (cell, fractional basis) for a key of LATTICES_3D."""
+    """Return the cell and fractional basis of a 3D lattice.
+
+    Parameters
+    ----------
+    name : str
+        A key of `LATTICES_3D`: "cubic", "bcc" or "fcc".
+
+    Returns
+    -------
+    cell : (3, 3) ndarray
+        Cell vectors as rows, in lattice constants.
+    basis : (n_basis, 3) ndarray
+        Fractional positions of the basis atoms.
+
+    Raises
+    ------
+    ValueError
+        If `name` is not a key of `LATTICES_3D`.
+    """
     if name not in LATTICES_3D:
         raise ValueError(f"unknown lattice {name!r}, expected one of {tuple(LATTICES_3D)}")
 
@@ -64,7 +115,25 @@ def structure_3d(name):
 
 
 def structure_2d(name):
-    """Return (cell, fractional basis) for a key of LATTICES_2D."""
+    """Return the cell and fractional basis of a 2D lattice.
+
+    Parameters
+    ----------
+    name : str
+        A key of `LATTICES_2D`: "square".
+
+    Returns
+    -------
+    cell : (2, 2) ndarray
+        Cell vectors as rows, in lattice constants.
+    basis : (n_basis, 2) ndarray
+        Fractional positions of the basis atoms.
+
+    Raises
+    ------
+    ValueError
+        If `name` is not a key of `LATTICES_2D`.
+    """
     if name not in LATTICES_2D:
         raise ValueError(f"unknown lattice {name!r}, expected one of {tuple(LATTICES_2D)}")
 
@@ -74,9 +143,22 @@ def structure_2d(name):
 
 
 def site_positions_3d(lengths, name):
-    """Return (positions, supercell) of a 3D lattice of `lengths` cells, in lattice
-    constants: positions (n_sites, 3), row i the site with flat index i, and supercell
-    (3, 3), the box vectors as rows."""
+    """Return the site positions and box vectors of a 3D lattice of `lengths` cells.
+
+    Parameters
+    ----------
+    lengths : tuple of int
+        Box size in cells, (Lx, Ly, Lz).
+    name : str
+        A key of `LATTICES_3D`.
+
+    Returns
+    -------
+    positions : (n_sites, 3) ndarray
+        Site positions in lattice constants; row i is the site with flat index i.
+    supercell : (3, 3) ndarray
+        Box vectors as rows, in lattice constants.
+    """
     cell, basis = structure_3d(name)
     origins = np.stack(np.meshgrid(*[np.arange(L) for L in lengths], indexing="ij"),
                        axis=-1).reshape(-1, 3)
@@ -85,8 +167,22 @@ def site_positions_3d(lengths, name):
 
 
 def site_positions_2d(lengths, name):
-    """Return (positions, supercell) of a 2D lattice of `lengths` cells, as
-    `site_positions_3d` does in 2D."""
+    """Return the site positions and box vectors of a 2D lattice of `lengths` cells.
+
+    Parameters
+    ----------
+    lengths : tuple of int
+        Box size in cells, (Lx, Ly).
+    name : str
+        A key of `LATTICES_2D`.
+
+    Returns
+    -------
+    positions : (n_sites, 2) ndarray
+        Site positions in lattice constants; row i is the site with flat index i.
+    supercell : (2, 2) ndarray
+        Box vectors as rows, in lattice constants.
+    """
     cell, basis = structure_2d(name)
     origins = np.stack(np.meshgrid(*[np.arange(L) for L in lengths], indexing="ij"),
                        axis=-1).reshape(-1, 2)
@@ -105,10 +201,34 @@ def _group_by_distance(squared):
 
 
 def shell_offsets_3d(cell, basis, n_shells):
-    """Return (offsets, shell_sizes, shell_distances) for the first n_shells shells.
+    """Return the neighbour offsets, sizes and radii of the first `n_shells` shells.
 
-    offsets[b] lists (dn, b') for basis atom b, shell by shell. Every basis atom must see
-    the same shells, or ValueError is raised.
+    Every basis atom must see the same shells.
+
+    Parameters
+    ----------
+    cell : (3, 3) ndarray
+        Cell vectors as rows, in lattice constants.
+    basis : (n_basis, 3) ndarray
+        Fractional positions of the basis atoms.
+    n_shells : int
+        Number of shells to find.
+
+    Returns
+    -------
+    offsets : list of list of tuple
+        offsets[b] lists (dn, b') for basis atom b, shell by shell, with dn a tuple of 3
+        ints (the cell offset) and b' the neighbour's basis atom.
+    shell_sizes : (n_shells,) ndarray of int64
+        Coordination number of each shell.
+    shell_distances : (n_shells,) ndarray
+        Radius of each shell, in lattice constants.
+
+    Raises
+    ------
+    ValueError
+        If `n_shells` < 1, if basis atoms see different shell sizes, or if the shells are
+        not resolved within a radius of 8 cells.
     """
     if n_shells < 1:
         raise ValueError(f"n_shells must be at least 1, got {n_shells}")
@@ -170,7 +290,22 @@ def shell_offsets_3d(cell, basis, n_shells):
 
 
 def shell_neighbours_3d(lengths, n_shells=1, name="cubic"):
-    """Return the ShellTable of a periodic 3D lattice of `lengths` cells."""
+    """Return the ShellTable of a periodic 3D lattice of `lengths` cells.
+
+    Parameters
+    ----------
+    lengths : tuple of int
+        Box size in cells, (Lx, Ly, Lz).
+    n_shells : int, default 1
+        Number of coordination shells to include.
+    name : str, default "cubic"
+        A key of `LATTICES_3D`.
+
+    Returns
+    -------
+    pybrawl.lattice.ShellTable
+        Neighbour table of the n_basis * Lx * Ly * Lz sites.
+    """
     Lx, Ly, Lz = (int(length) for length in lengths)
     cell, basis = structure_3d(name)
     offsets, shell_sizes, shell_distances = shell_offsets_3d(cell, basis, n_shells)
@@ -197,7 +332,18 @@ def shell_neighbours_3d(lengths, n_shells=1, name="cubic"):
 
 
 def shell_neighbours_2d(lengths):
-    """Return the nearest-neighbour ShellTable of a periodic square lattice."""
+    """Return the nearest-neighbour ShellTable of a periodic square lattice.
+
+    Parameters
+    ----------
+    lengths : tuple of int
+        Box size in cells, (Lx, Ly).
+
+    Returns
+    -------
+    pybrawl.lattice.ShellTable
+        Neighbour table of the Lx * Ly sites, with one shell of 4 neighbours.
+    """
     Lx, Ly = (int(length) for length in lengths)
     offsets = ((-1, 0), (1, 0), (0, -1), (0, 1))
     n_basis = 1

@@ -20,8 +20,25 @@ COMPOSITION_TOL = 1e-9
 
 @dataclass(frozen=True)
 class Alloy:
-    """A validated alloy definition. `shells` maps 1-based shell index to its (n, n)
-    pair matrix in meV per bond."""
+    """A validated alloy definition.
+
+    Attributes
+    ----------
+    name : str
+        Alloy name; empty if the file gives none.
+    elements : tuple of str
+        Element symbols; species i is elements[i].
+    composition : (n_species,) ndarray
+        Requested atom fractions, summing to 1.
+    lattice : str
+        Lattice name, a key of `LATTICES_3D` or `LATTICES_2D`.
+    shells : dict
+        Maps the 1-based shell index to its (n_species, n_species) pair matrix, meV per bond.
+    units : str
+        Energy units of the pair matrices; always "meV".
+    path : str
+        File the alloy was read from, or the `source` given to `alloy_from_text`.
+    """
 
     name: str
     elements: tuple
@@ -42,11 +59,33 @@ class Alloy:
         return len(self.shells)
 
     def pair_matrices(self):
-        """Return the pair energies as one (n_shells, n, n) array, as hamiltonian expects."""
+        """Return the pair energies of all shells stacked, as `hamiltonian` expects.
+
+        Returns
+        -------
+        (n_shells, n_species, n_species) ndarray
+            V[s] is the pair matrix of shell s + 1, meV per bond.
+        """
         return np.stack([self.shells[shell] for shell in sorted(self.shells)])
 
     def pair_matrix(self, shell=1):
-        """Return the (n, n) pair-energy matrix of one shell, 1 being nearest neighbour."""
+        """Return the pair-energy matrix of one shell.
+
+        Parameters
+        ----------
+        shell : int, default 1
+            1-based shell index, 1 being nearest neighbour.
+
+        Returns
+        -------
+        (n_species, n_species) ndarray
+            Pair energies, meV per bond.
+
+        Raises
+        ------
+        KeyError
+            If the alloy gives no interactions for `shell`.
+        """
         if shell not in self.shells:
             raise KeyError(
                 f"{self.path}: no interactions given for shell {shell}; "
@@ -56,8 +95,22 @@ class Alloy:
         return self.shells[shell]
 
     def initial_species(self, n_sites, rng):
-        """Return a shuffled int8 configuration with the composition rounded by largest
-        remainder, so the counts sum to exactly `n_sites`."""
+        """Return a random configuration with the alloy's composition.
+
+        The counts are rounded by largest remainder, so they sum to exactly `n_sites`.
+
+        Parameters
+        ----------
+        n_sites : int
+            Number of lattice sites.
+        rng : numpy.random.Generator
+            Random generator used for the shuffle.
+
+        Returns
+        -------
+        (n_sites,) ndarray of int8
+            Species index of each site, shuffled.
+        """
         exact = self.composition * n_sites
         counts = np.floor(exact).astype(np.int64)
         leftover = n_sites - int(counts.sum())
@@ -72,12 +125,33 @@ class Alloy:
         return species
 
     def realised_composition(self, species):
-        """Return the atom fractions actually present in a configuration."""
+        """Return the atom fractions actually present in a configuration.
+
+        Parameters
+        ----------
+        species : (n_sites,) ndarray of int8
+            Species index of each site.
+
+        Returns
+        -------
+        (n_species,) ndarray
+            Fraction of sites holding each species.
+        """
         return np.bincount(species, minlength=self.n_species) / species.shape[0]
 
     def provenance(self, species=None):
-        """Return the fields identifying this alloy in output files, including the
-        realised composition if `species` is given."""
+        """Return the fields identifying this alloy in output files.
+
+        Parameters
+        ----------
+        species : (n_sites,) ndarray of int8 or None, default None
+            If given, its realised composition is included.
+
+        Returns
+        -------
+        dict
+            Field name to value (str, or int for "n_shells").
+        """
         fields = {
             "alloy_file": self.path,
             "alloy_name": self.name,
@@ -95,7 +169,22 @@ class Alloy:
 
 
 def describe_run(alloy, lengths, shell_table):
-    """Return two lines describing the lattice, the atom count and the shells."""
+    """Return two lines describing the lattice, the atom count and the shells.
+
+    Parameters
+    ----------
+    alloy : pybrawl.alloy.Alloy
+        The alloy being simulated.
+    lengths : sequence of int
+        Box size in cells.
+    shell_table : pybrawl.lattice.ShellTable
+        Neighbour table of the box.
+
+    Returns
+    -------
+    str
+        Two newline-separated lines; shell distances are in lattice constants.
+    """
     sizes = " x ".join(str(L) for L in lengths)
     n_sites = shell_table.table.shape[0]
     shells = ", ".join(
@@ -122,7 +211,23 @@ def _require(table, key, where, path):
 
 
 def load_alloy(path):
-    """Read and validate an alloy TOML file, raising ValueError naming any bad field."""
+    """Read and validate an alloy TOML file.
+
+    Parameters
+    ----------
+    path : path-like
+        The TOML file.
+
+    Returns
+    -------
+    pybrawl.alloy.Alloy
+        The validated alloy.
+
+    Raises
+    ------
+    ValueError
+        If a field is missing or invalid; the message names the file and the field.
+    """
     path = str(path)
     with open(path, "rb") as f:
         doc = tomllib.load(f)
@@ -131,8 +236,25 @@ def load_alloy(path):
 
 
 def alloy_from_text(text, source="<text>"):
-    """Validate an alloy from the text of a TOML file, as `load_alloy` does; `source`
-    names it in error messages and becomes its `path`."""
+    """Validate an alloy from the text of a TOML file, as `load_alloy` does.
+
+    Parameters
+    ----------
+    text : str
+        Contents of an alloy TOML file.
+    source : str, default "<text>"
+        Names the text in error messages and becomes the alloy's `path`.
+
+    Returns
+    -------
+    pybrawl.alloy.Alloy
+        The validated alloy.
+
+    Raises
+    ------
+    ValueError
+        If a field is missing or invalid; the message names `source` and the field.
+    """
     return _alloy_from_doc(tomllib.loads(text), source)
 
 

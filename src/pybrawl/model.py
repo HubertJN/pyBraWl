@@ -13,19 +13,82 @@ from pybrawl import hamiltonian
 
 @njit(cache=True)
 def any_pair(species, neighbours, site, u, n_species):
-    """Swap `site` with a uniformly random site anywhere on the lattice."""
+    """Propose swapping `site` with a uniformly random site anywhere on the lattice.
+
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Species index of each site.
+    neighbours : (n_sites, z) ndarray of int64
+        Neighbour table the proposal samples from (`Model.move_neighbours`).
+    site : int
+        Site the move starts from.
+    u : float
+        Uniform random number in [0, 1).
+    n_species : int
+        Number of species.
+
+    Returns
+    -------
+    i : int
+        `site`.
+    x : int
+        Partner site, possibly `site` itself.
+    """
     return site, int(u * neighbours.shape[0])
 
 
 @njit(cache=True)
 def nearest_neighbour(species, neighbours, site, u, n_species):
-    """Swap `site` with a uniformly random nearest neighbour (Kawasaki dynamics)."""
+    """Propose swapping `site` with a uniformly random nearest neighbour (Kawasaki dynamics).
+
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Species index of each site.
+    neighbours : (n_sites, z) ndarray of int64
+        Neighbour table the proposal samples from (`Model.move_neighbours`).
+    site : int
+        Site the move starts from.
+    u : float
+        Uniform random number in [0, 1).
+    n_species : int
+        Number of species.
+
+    Returns
+    -------
+    i : int
+        `site`.
+    x : int
+        Partner site, a column of row `site` of `neighbours`.
+    """
     return site, neighbours[site, int(u * neighbours.shape[1])]
 
 
 @njit(cache=True)
 def flip(species, neighbours, site, u, n_species):
-    """Propose changing `site` to a uniformly random different species."""
+    """Propose changing `site` to a uniformly random different species.
+
+    Parameters
+    ----------
+    species : (n_sites,) ndarray of int8
+        Species index of each site.
+    neighbours : (n_sites, z) ndarray of int64
+        Neighbour table the proposal samples from (`Model.move_neighbours`).
+    site : int
+        Site the move starts from.
+    u : float
+        Uniform random number in [0, 1).
+    n_species : int
+        Number of species.
+
+    Returns
+    -------
+    i : int
+        `site`.
+    x : int
+        New species index, different from species[site].
+    """
     old = species[site]
     new = int(u * (n_species - 1))
     if new >= old:
@@ -47,11 +110,46 @@ DEFAULT_DELTA = {
 
 
 class Model:
-    """Model(kind, move, V, shell_table, delta_fn=None), with kind "swap" (conserves
-    composition) or "flip". Raises ValueError if the pieces do not fit together.
+    """The fixed parts of a simulation, checked to fit together.
 
-    `move_neighbours` is the table the proposal samples from: the first shell only for
-    `nearest_neighbour`, the whole table otherwise.
+    Parameters
+    ----------
+    kind : str
+        "swap" (conserves composition) or "flip".
+    move : callable
+        Proposal of that kind: `any_pair` or `nearest_neighbour` for swaps, `flip` for flips.
+    V : (n_shells, n_species, n_species) ndarray
+        Pair energies, meV per bond, symmetric in the last two axes.
+    shell_table : pybrawl.lattice.ShellTable
+        Neighbour table with the same number of shells as `V`.
+    delta_fn : callable or None, default None
+        Numba @njit energy-change function with the signature of
+        `hamiltonian.delta_energy_swap`; None picks the default for `kind`.
+
+    Attributes
+    ----------
+    kind : str
+        "swap" or "flip".
+    move : callable
+        The proposal.
+    delta_fn : callable
+        The energy-change function, meV.
+    V : (n_shells, n_species, n_species) ndarray
+        Pair energies, meV per bond.
+    n_species : int
+        Number of species.
+    neighbours : (n_sites, z_total) ndarray of int64
+        Full neighbour table, `shell_table.table`.
+    shell_of_column : (z_total,) ndarray of int64
+        0-based shell of each column of `neighbours`.
+    move_neighbours : (n_sites, z) ndarray of int64
+        Table the proposal samples from: the first shell only for `nearest_neighbour`,
+        the whole table otherwise.
+
+    Raises
+    ------
+    ValueError
+        If the pieces do not fit together.
     """
 
     def __init__(self, kind, move, V, shell_table, delta_fn=None):

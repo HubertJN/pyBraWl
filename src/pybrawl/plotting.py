@@ -16,13 +16,39 @@ ASRO_COLOURS = matplotlib.colormaps["tab20"].colors
 
 def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=".",
                        usetex=False, figsize=(8, 5), fontsize=15, formats=("svg", "pdf")):
-    """Plot C_V against T with alpha^pq of a shell on a second axis, one figure per shell in
-    `shells` (1 = nearest neighbours), all with the same alpha axis limits.
+    """Plot C_V against T with alpha^pq of a shell on a second axis, one figure per shell.
 
-    C is per atom in k_B and asro is (n_T, n_shells, n_species, n_species). Returns the
-    figures; with save, also writes each to `directory` as asro_shell<n>.<format> for each of
-    `formats`. usetex renders the text with LaTeX; fontsize is the base font size in points
-    (None keeps matplotlib's).
+    All figures share the same alpha axis limits. One line is drawn per pair p <= q.
+
+    Parameters
+    ----------
+    T : (n_T,) array_like
+        Temperatures, K.
+    C : (n_T,) array_like
+        Specific heat, k_B per atom.
+    asro : (n_T, n_shells, n_species, n_species) array_like
+        Warren-Cowley parameters alpha^pq of each shell, dimensionless.
+    elements : sequence of str
+        Element symbols, indexed by species.
+    shells : sequence of int, default (1,)
+        Shells to plot, 1 = nearest neighbours.
+    save : bool, default False
+        Also write each figure to `directory` as asro_shell<n>.<format>.
+    directory : path-like, default "."
+        Directory the figures are written to.
+    usetex : bool, default False
+        Render the text with LaTeX.
+    figsize : tuple of float, default (8, 5)
+        Figure size, inches.
+    fontsize : float or None, default 15
+        Base font size, points; None keeps matplotlib's.
+    formats : sequence of str, default ("svg", "pdf")
+        File formats written when `save` is True.
+
+    Returns
+    -------
+    list of matplotlib.figure.Figure
+        One figure per shell, in the order of `shells`.
     """
     T, C, asro = np.asarray(T), np.asarray(C), np.asarray(asro)
     n_species = asro.shape[-1]
@@ -63,8 +89,10 @@ def specific_heat_asro(T, C, asro, elements, shells=(1,), save=False, directory=
 
 
 def _legends_below(fig, ax, ax_asro, n_pairs):
-    """Put the C_V legend and the pair legend side by side, centred together below the
-    x-axis label, the pairs in two rows, or more if needed to fit the figure width."""
+    """Put the C_V and pair legends side by side, centred together below the x-axis label.
+
+    The pairs go in two rows, or more if needed to fit the figure width.
+    """
     renderer = fig.canvas.get_renderer()
     below = ax.bbox.y0 - ax.get_tightbbox(renderer).y0   # tick labels and x label, in pixels
     legend_c = ax.legend(handles=ax.get_lines()[:1], loc="upper right", fontsize="small")
