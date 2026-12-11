@@ -230,7 +230,10 @@ def load_alloy(path):
     """
     path = str(path)
     with open(path, "rb") as f:
-        doc = tomllib.load(f)
+        try:
+            doc = tomllib.load(f)
+        except tomllib.TOMLDecodeError as e:
+            raise ValueError(f"{path}: {e}") from None
 
     return _alloy_from_doc(doc, path)
 
@@ -258,6 +261,11 @@ def alloy_from_text(text, source="<text>"):
     return _alloy_from_doc(tomllib.loads(text), source)
 
 
+def _is_number(x):
+    """Return True for an int or float that is not a bool."""
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
 def _alloy_from_doc(doc, path):
     """Return the validated Alloy of a parsed TOML document; `path` names it in errors."""
     alloy = doc.get("alloy")
@@ -267,7 +275,11 @@ def _alloy_from_doc(doc, path):
     if interactions is None:
         raise ValueError(f"{path}: missing the [interactions] table")
 
-    elements = tuple(_require(alloy, "elements", "alloy", path))
+    elements = _require(alloy, "elements", "alloy", path)
+    if not isinstance(elements, list) or not all(isinstance(e, str) and e for e in elements):
+        raise ValueError(f"{path}: 'elements' must be a list of element symbols, "
+                         f"got {elements!r}")
+    elements = tuple(elements)
     if not elements:
         raise ValueError(f"{path}: 'elements' is empty")
     if len(set(elements)) != len(elements):
@@ -276,12 +288,18 @@ def _alloy_from_doc(doc, path):
         raise ValueError(f"{path}: {len(elements)} elements exceeds the limit of {MAX_SPECIES}")
     n = len(elements)
 
-    composition = np.asarray(_require(alloy, "composition", "alloy", path), dtype=float)
+    composition = _require(alloy, "composition", "alloy", path)
+    if not isinstance(composition, list) or not all(_is_number(c) for c in composition):
+        raise ValueError(f"{path}: 'composition' must be a list of numbers, "
+                         f"got {composition!r}")
+    composition = np.asarray(composition, dtype=float)
     if composition.shape != (n,):
         raise ValueError(
             f"{path}: 'composition' has {composition.shape[0]} entries "
             f"but there are {n} elements"
         )
+    if not np.all(np.isfinite(composition)):
+        raise ValueError(f"{path}: 'composition' has non-finite entries: {composition}")
     if np.any(composition < 0):
         raise ValueError(f"{path}: 'composition' has negative entries: {composition}")
     if abs(composition.sum() - 1.0) > COMPOSITION_TOL:
@@ -301,21 +319,28 @@ def _alloy_from_doc(doc, path):
     shell_tables = interactions.get("shells")
     if not shell_tables:
         raise ValueError(f"{path}: no [[interactions.shells]] entries")
+    if not isinstance(shell_tables, list) or not all(isinstance(e, dict) for e in shell_tables):
+        raise ValueError(f"{path}: 'shells' must be [[interactions.shells]] tables")
 
     shells = {}
     for entry in shell_tables:
         index = _require(entry, "shell", "interactions.shells", path)
-        if not isinstance(index, int) or index < 1:
+        if not isinstance(index, int) or isinstance(index, bool) or index < 1:
             raise ValueError(f"{path}: shell index must be an integer >= 1, got {index!r}")
         if index in shells:
             raise ValueError(f"{path}: shell {index} is given more than once")
 
-        V = np.asarray(_require(entry, "V", "interactions.shells", path), dtype=float)
-        if V.shape != (n, n):
+        V = _require(entry, "V", "interactions.shells", path)
+        if (not isinstance(V, list) or not all(isinstance(row, list) for row in V)
+                or not all(_is_number(x) for row in V for x in row)):
+            raise ValueError(f"{path}: shell {index} matrix must be a list of rows of "
+                             f"numbers, got {V!r}")
+        if any(len(row) != n for row in V) or len(V) != n:
             raise ValueError(
-                f"{path}: shell {index} matrix has shape {V.shape}, expected ({n}, {n}) "
-                f"for elements {elements}"
+                f"{path}: shell {index} matrix has rows of lengths {[len(r) for r in V]}, "
+                f"expected {n} rows of {n} for elements {elements}"
             )
+        V = np.asarray(V, dtype=float)
         if not np.all(np.isfinite(V)):
             raise ValueError(f"{path}: shell {index} matrix has non-finite entries")
         if not np.allclose(V, V.T, atol=SYMMETRY_TOL):
@@ -333,8 +358,12 @@ def _alloy_from_doc(doc, path):
             "interaction vanishes."
         )
 
+    name = alloy.get("name", "")
+    if not isinstance(name, str):
+        raise ValueError(f"{path}: 'name' must be text, got {name!r}")  # noqa: TRY004
+
     return Alloy(
-        name=alloy.get("name", ""),
+        name=name,
         elements=elements,
         composition=composition,
         lattice=lattice,
