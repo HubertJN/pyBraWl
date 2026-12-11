@@ -68,9 +68,9 @@ def main(argv=None):
     Raises
     ------
     SystemExit
-        Through argparse, on bad arguments, a missing database, a database without kept
-        configurations or not on a 3D lattice, or a missing `T_MIN`/`T_MAX` setting with no
-        `--t-min`/`--t-max` given.
+        Through argparse, on bad arguments, a missing or unreadable database, a database
+        without kept configurations or not on a 3D lattice, a missing `T_MIN`/`T_MAX`
+        setting with no `--t-min`/`--t-max` given, or temperatures not 0 < T_MIN < T_MAX.
     """
     parser = argparse.ArgumentParser(
         prog="pybrawl-configs",
@@ -95,13 +95,16 @@ def main(argv=None):
                              "(default 1000)")
     args = parser.parse_args(argv)
 
-    if not args.database.exists():
-        parser.error(f"{args.database} does not exist")
+    if not args.database.is_file():
+        parser.error(f"{args.database} does not exist or is not a file")
     if args.lattice_constant <= 0:
         parser.error(f"--lattice-constant must be positive, got {args.lattice_constant}")
     if args.n < 1:
         parser.error(f"--n must be at least 1, got {args.n}")
-    run = database.load_wang_landau(path=args.database)
+    try:
+        run = database.load_wang_landau(path=args.database)
+    except (OSError, KeyError) as error:
+        parser.error(f"{args.database} is not a pybrawl-run database ({error})")
     if run["configs"] is None:
         parser.error(f"{args.database} has no kept configurations (configs_per_bin = 0)")
     if run["positions"].shape[1] != 3:
@@ -112,6 +115,11 @@ def main(argv=None):
         if limits[name] is None:
             parser.error(f"{args.database} has no {name} setting; give "
                          f"--{name.lower().replace('_', '-')}")
+    if not 0 < limits["T_MIN"] < limits["T_MAX"]:
+        parser.error(f"temperatures must satisfy 0 < T_MIN < T_MAX, got T_MIN = "
+                     f"{limits['T_MIN']:g} K, T_MAX = {limits['T_MAX']:g} K")
+    if args.n_temperatures < 2:
+        parser.error(f"--n-temperatures must be at least 2, got {args.n_temperatures}")
     xyz = args.out or args.database.parent / f"{args.database.stem}_configs.xyz"
     xyz.parent.mkdir(parents=True, exist_ok=True)
     csv = xyz.with_suffix(".csv")

@@ -79,9 +79,9 @@ def main(argv=None):
     Raises
     ------
     SystemExit
-        Through argparse, on bad arguments or shells, a missing database, a database
-        without `asro` samples, or a missing `T_MIN`/`T_MAX` setting with no
-        `--t-min`/`--t-max` given.
+        Through argparse, on bad arguments or shells, a missing or unreadable database, a
+        database without `asro` samples, a missing `T_MIN`/`T_MAX` setting with no
+        `--t-min`/`--t-max` given, or temperatures not 0 < T_MIN < T_MAX.
     """
     parser = argparse.ArgumentParser(
         prog="pybrawl-plot",
@@ -108,9 +108,12 @@ def main(argv=None):
                         help="base font size in points (default 15)")
     args = parser.parse_args(argv)
 
-    if not args.database.exists():
-        parser.error(f"{args.database} does not exist")
-    run = database.load_wang_landau(path=args.database)
+    if not args.database.is_file():
+        parser.error(f"{args.database} does not exist or is not a file")
+    try:
+        run = database.load_wang_landau(path=args.database)
+    except (OSError, KeyError) as error:
+        parser.error(f"{args.database} is not a pybrawl-run database ({error})")
     if "asro" not in run["sample_arrays"]:
         parser.error(f"{args.database} has no asro samples")
     n_shells = run["sample_arrays"]["asro"].shape[1]
@@ -123,6 +126,13 @@ def main(argv=None):
         if limits[name] is None:
             parser.error(f"{args.database} has no {name} setting; give "
                          f"--{name.lower().replace('_', '-')}")
+    if not 0 < limits["T_MIN"] < limits["T_MAX"]:
+        parser.error(f"temperatures must satisfy 0 < T_MIN < T_MAX, got T_MIN = "
+                     f"{limits['T_MIN']:g} K, T_MAX = {limits['T_MAX']:g} K")
+    if args.n_temperatures < 2:
+        parser.error(f"--n-temperatures must be at least 2, got {args.n_temperatures}")
+    if min(args.figsize) <= 0 or args.fontsize <= 0:
+        parser.error("--figsize and --fontsize must be positive")
     out = args.out or args.database.parent / f"{args.database.stem}_figures"
     out.mkdir(parents=True, exist_ok=True)
 
