@@ -37,6 +37,15 @@ RUN_FILE_KEYS = {
     "sampler": ("n_burn", "n_samples", "configs_per_bin"),
 }
 
+# Smallest value of each whole-number setting, by (table, key).
+MINIMUMS = {
+    ("run", "seed"): 0,
+    ("annealing", "n_temperatures"): 2, ("annealing", "n_burn"): 0,
+    ("annealing", "n_samples"): 2,
+    ("wang_landau", "n_bins"): 4, ("wang_landau", "setup"): 1, ("wang_landau", "warm_up"): 0,
+    ("sampler", "n_burn"): 0, ("sampler", "n_samples"): 1, ("sampler", "configs_per_bin"): 0,
+}
+
 # Units of the settings saved in the database, by their saved names.
 SETTING_UNITS = {
     "T_MAX": "K", "T_MIN": "K", "N_TEMPERATURES": "temperatures",
@@ -63,8 +72,9 @@ def available_cores():
 def read_run_file(path):
     """Return the run file at `path` as a dict of tables, with its paths resolved.
 
-    Every table and key of `RUN_FILE_KEYS` is required. `alloy` and `output` in `[run]` are
-    resolved against the run file's folder.
+    Every table and key of `RUN_FILE_KEYS` is required, and each value is checked: whole
+    numbers against `MINIMUMS`, 0 < `T_min` < `T_max`, and `alloy` and `output` as paths in
+    quotes, resolved against the run file's folder.
 
     Parameters
     ----------
@@ -80,11 +90,15 @@ def read_run_file(path):
     Raises
     ------
     ValueError
-        If a table or key is missing or unknown, or `lengths` is not 3 positive integers.
+        If the file is not valid TOML, a table or key is missing or unknown, or a value is
+        out of range or of the wrong type.
     """
     path = Path(path)
     with open(path, "rb") as f:
-        doc = tomllib.load(f)
+        try:
+            doc = tomllib.load(f)
+        except tomllib.TOMLDecodeError as e:
+            raise ValueError(f"{path}: {e}") from None
 
     unknown = sorted(set(doc) - set(RUN_FILE_KEYS))
     if unknown:
@@ -101,19 +115,39 @@ def read_run_file(path):
     run = settings["run"]
     lengths = run["lengths"]
     if (not isinstance(lengths, list) or len(lengths) != 3
-            or not all(isinstance(n, int) and n > 0 for n in lengths)):
+            or not all(_is_whole(n) and n > 0 for n in lengths)):
         raise ValueError(f"{path}: lengths in [run] must be 3 positive whole numbers, "
                          f"got {lengths!r}")
+    for (where, key), low in MINIMUMS.items():
+        value = settings[where][key]
+        if not _is_whole(value) or value < low:
+            raise ValueError(f"{path}: {key} in [{where}] must be a whole number of at "
+                             f"least {low}, got {value!r}")
+    annealing = settings["annealing"]
+    T_max, T_min = annealing["T_max"], annealing["T_min"]
+    if not all(isinstance(T, (int, float)) and not isinstance(T, bool) for T in (T_max, T_min)) \
+            or not 0 < T_min < T_max < float("inf"):
+        raise ValueError(f"{path}: [annealing] needs 0 < T_min < T_max in kelvin, got "
+                         f"T_min = {T_min!r}, T_max = {T_max!r}")
+    for key in ("alloy", "output"):
+        if not isinstance(run[key], str) or not run[key]:
+            raise ValueError(f"{path}: {key} in [run] must be a path in quotes, "
+                             f"got {run[key]!r}")
     run["alloy"] = (path.parent / run["alloy"]).resolve()
     run["output"] = (path.parent / run["output"]).resolve()
     return settings
 
 
+def _is_whole(value):
+    """Return True for an int that is not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def check_run(run_file, n_proc=1, force=False):
     """Return the settings of `run_file` once everything a run needs is checked.
 
-    Checks the run file, the alloy, `n_proc` against the cores available, and that the
-    output may be written. Creates the output's folder if missing.
+    Checks the run file, the alloy and that its lattice is 3D, `n_proc` against the cores
+    available, and that the output may be written. Creates the output's folder if missing.
 
     Parameters
     ----------
@@ -132,21 +166,32 @@ def check_run(run_file, n_proc=1, force=False):
     Raises
     ------
     ValueError
-        If the run file or the alloy is invalid, or `n_proc` is not between 1 and the cores
-        available.
+        If the run file or the alloy is invalid, the alloy's lattice is 2D, or `n_proc` is
+        not between 1 and the cores available.
     FileExistsError
         If the output exists and `force` is False.
+    IsADirectoryError
+        If the output is a folder.
+    PermissionError
+        If the output's folder cannot be written to.
     """
     settings = read_run_file(run_file)
     cores = available_cores()
     if not 1 <= n_proc <= cores:
         raise ValueError(f"--n-proc must be between 1 and the {cores} core(s) available, "
                          f"got {n_proc}")
-    alloy.load_alloy(settings["run"]["alloy"])
+    spec = alloy.load_alloy(settings["run"]["alloy"])
+    if spec.lattice not in lattice.LATTICES_3D:
+        raise ValueError(f"{settings['run']['alloy']}: pybrawl-run supports the 3D lattices "
+                         f"{tuple(lattice.LATTICES_3D)}, not {spec.lattice!r}")
     output = settings["run"]["output"]
+    if output.is_dir():
+        raise IsADirectoryError(f"output {output} is a folder")
     if output.exists() and not force:
         raise FileExistsError(f"{output} exists; use --force to replace it")
     output.parent.mkdir(parents=True, exist_ok=True)
+    if not os.access(output.parent, os.W_OK):
+        raise PermissionError(f"cannot write to {output.parent}")
     return settings
 
 
