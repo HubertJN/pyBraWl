@@ -125,3 +125,21 @@ def test_save_refuses_wrong_site_count(tmp_path):
         database.save_wang_landau(path=tmp_path / "run.h5", alloy_file=ALLOY_FILE,
                                   lengths=LENGTHS, n_sites=mdl.n_sites + 1, samples=samples,
                                   **wl)
+
+
+def test_failed_save_keeps_earlier_file(tmp_path):
+    """A save that fails part way leaves the earlier file at the path unchanged, and no
+    partial file beside it."""
+    mdl, wl, samples = short_run(configs_per_bin=0)
+    path = tmp_path / "run.h5"
+    database.save_wang_landau(path=path, alloy_file=ALLOY_FILE, lengths=LENGTHS,
+                              n_sites=mdl.n_sites, samples=samples, **wl)
+    before = path.read_bytes()
+
+    # No samples to stack: fails after the alloy, lattice and ln g are written.
+    with pytest.raises(ValueError):
+        database.save_wang_landau(path=path, alloy_file=ALLOY_FILE, lengths=LENGTHS,
+                                  n_sites=mdl.n_sites, samples=samples.iloc[:0], **wl)
+
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["run.h5"]
