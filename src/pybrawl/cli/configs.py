@@ -139,5 +139,6 @@ def main(argv=None):
     if outside:
         print(f"{outside} configuration(s) with energies outside <E> from "
               f"{limits['T_MIN']:g} to {limits['T_MAX']:g} K: T_most_likely_K is NaN")
-    print(f"\n{len(table)} configurations written to {xyz}\ntable written to {csv}")
+    print(f"\n{len(table)} configurations written to {header.shown(path=xyz)}\n"
+          f"table written to {header.shown(path=csv)}")
     header.finish(started=started)

@@ -149,7 +149,7 @@ def main(argv=None):
 
     for shell in args.shells:
         for fmt in ("svg", "pdf"):
-            print(out / f"asro_shell{shell}.{fmt}")
+            print(header.shown(path=out / f"asro_shell{shell}.{fmt}"))
     found = peaks(T=T, C=C)
     if len(found):
         print("C_V peaks at T = " + ", ".join(f"{t:.0f} K" for t in found))

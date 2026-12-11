@@ -5,10 +5,12 @@ the rule that opens each stage.
 start    print the banner and the start time; returns the clock reading for `finish`
 finish   print the finish time and the time taken since `start`
 section  print a stage title centred in a rule of dashes
+shown    a path as printed, relative to the current folder when inside it
 """
 
 import time
 from datetime import datetime
+from pathlib import Path
 
 import pybrawl
 
@@ -109,3 +111,22 @@ def section(title):
     """
     print("\n")
     print(f" {title} ".center(SECTION_WIDTH, "-"))
+
+
+def shown(path):
+    """Return `path` as printed: relative to the current folder if inside it, else absolute.
+
+    Parameters
+    ----------
+    path : path-like
+        The path to print.
+
+    Returns
+    -------
+    str
+        The path to print.
+    """
+    path, here = Path(path).resolve(), Path.cwd().resolve()
+    if here != Path(here.anchor) and path.is_relative_to(here):
+        return str(path.relative_to(here))
+    return str(path)

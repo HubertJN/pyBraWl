@@ -557,7 +557,7 @@ def run(settings, n_proc=1):
          halving_log_f=halving_log_f, samples=samples, configs=configs,
          config_energy=config_energy)
     header.section("Database")
-    print(database.describe(path=paths["output"]))
+    print(database.describe(path=header.shown(path=paths["output"])))
 
 
 def main(argv=None):
