@@ -16,6 +16,7 @@ Units: a dataset's are its `units` attribute, an attribute's the attribute `<nam
 beside it. Energies are totals over all sites, in meV, not per atom.
 """
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -81,60 +82,69 @@ def save_wang_landau(path, alloy_file, lengths, n_sites, e_min, bin_width, n_bin
         If the lattice with `lengths` does not have `n_sites` sites.
     """
     units = units or {}
-    with h5py.File(path, "w") as f:
-        f.attrs["pybrawl_version"] = pybrawl.__version__
-        f.attrs["created"] = datetime.now(UTC).isoformat(timespec="seconds")
-        if seed is not None:
-            f.attrs["seed"] = seed
+    # Written beside `path` and moved into place at the end, so a failed save leaves no
+    # partial file and any earlier file at `path` untouched.
+    path = Path(path)
+    part = path.with_name(path.name + ".part")
+    try:
+        with h5py.File(part, "w") as f:
+            f.attrs["pybrawl_version"] = pybrawl.__version__
+            f.attrs["created"] = datetime.now(UTC).isoformat(timespec="seconds")
+            if seed is not None:
+                f.attrs["seed"] = seed
 
-        group = f.create_group("settings")
-        for name, value in (settings or {}).items():
-            _attribute(group, name, str(value) if isinstance(value, Path) else value,
-                       units.get(name))
+            group = f.create_group("settings")
+            for name, value in (settings or {}).items():
+                _attribute(group, name, str(value) if isinstance(value, Path) else value,
+                           units.get(name))
 
-        toml = Path(alloy_file).read_text()
-        f.create_group("alloy").attrs["toml"] = toml
+            toml = Path(alloy_file).read_text()
+            f.create_group("alloy").attrs["toml"] = toml
 
-        # Site positions in the order of the species arrays, ready to build structures from.
-        name = alloy.alloy_from_text(toml, source=str(alloy_file)).lattice
-        site_positions = (lattice.site_positions_3d if len(lengths) == 3
-                          else lattice.site_positions_2d)
-        positions, supercell = site_positions(lengths=lengths, name=name)
-        if len(positions) != n_sites:
-            raise ValueError(f"{name} with lengths {tuple(lengths)} has {len(positions)} "
-                             f"sites, but n_sites is {n_sites}")
-        group = f.create_group("lattice")
-        group.attrs["name"] = name
-        _attribute(group, "lengths", np.asarray(lengths), "unit cells per side")
-        _attribute(group, "n_sites", n_sites, "sites")
-        _dataset(group, "positions", positions, "lattice constants; row i is site i of every "
-                 "species array", compress=False)
-        _dataset(group, "supercell", supercell, "lattice constants; the box vectors as rows",
-                 compress=False)
+            # Site positions in the order of the species arrays, ready to build structures from.
+            name = alloy.alloy_from_text(toml, source=str(alloy_file)).lattice
+            site_positions = (lattice.site_positions_3d if len(lengths) == 3
+                              else lattice.site_positions_2d)
+            positions, supercell = site_positions(lengths=lengths, name=name)
+            if len(positions) != n_sites:
+                raise ValueError(f"{name} with lengths {tuple(lengths)} has {len(positions)} "
+                                 f"sites, but n_sites is {n_sites}")
+            group = f.create_group("lattice")
+            group.attrs["name"] = name
+            _attribute(group, "lengths", np.asarray(lengths), "unit cells per side")
+            _attribute(group, "n_sites", n_sites, "sites")
+            _dataset(group, "positions", positions, "lattice constants; row i is site i of every "
+                     "species array", compress=False)
+            _dataset(group, "supercell", supercell, "lattice constants; the box vectors as rows",
+                     compress=False)
 
-        group = f.create_group("wang_landau")
-        _attribute(group, "e_min", e_min, TOTAL_ENERGY + "; the centre of bin 0")
-        _attribute(group, "bin_width", bin_width, TOTAL_ENERGY)
-        _attribute(group, "n_bins", n_bins, "bins")
-        _dataset(group, "ln_g", ln_g, "dimensionless: ln of the number of states in each "
-                 "bin, up to a constant; -inf for unvisited bins", compress=False)
-        _dataset(group, "halving_sweeps", halving_sweeps, "sweeps per walker", compress=False)
-        _dataset(group, "halving_log_f", halving_log_f, "dimensionless", compress=False)
+            group = f.create_group("wang_landau")
+            _attribute(group, "e_min", e_min, TOTAL_ENERGY + "; the centre of bin 0")
+            _attribute(group, "bin_width", bin_width, TOTAL_ENERGY)
+            _attribute(group, "n_bins", n_bins, "bins")
+            _dataset(group, "ln_g", ln_g, "dimensionless: ln of the number of states in each "
+                     "bin, up to a constant; -inf for unvisited bins", compress=False)
+            _dataset(group, "halving_sweeps", halving_sweeps, "sweeps per walker", compress=False)
+            _dataset(group, "halving_log_f", halving_log_f, "dimensionless", compress=False)
 
-        group = f.create_group("samples")
-        columns = [name for name in samples.columns if name != "ln_g"]
-        group.attrs["columns"] = columns
-        for name in columns:
-            values = np.stack(samples[name].to_list())
-            # Energies stay float64 so the bins rebuilt on load are exact.
-            if name != "energy" and np.issubdtype(values.dtype, np.floating):
-                values = values.astype(np.float32)
-            _dataset(group, name, values, TOTAL_ENERGY if name == "energy" else units.get(name))
+            group = f.create_group("samples")
+            columns = [name for name in samples.columns if name != "ln_g"]
+            group.attrs["columns"] = columns
+            for name in columns:
+                values = np.stack(samples[name].to_list())
+                # Energies stay float64 so the bins rebuilt on load are exact.
+                if name != "energy" and np.issubdtype(values.dtype, np.floating):
+                    values = values.astype(np.float32)
+                _dataset(group, name, values, TOTAL_ENERGY if name == "energy" else units.get(name))
 
-        if configs is not None:
-            group = f.create_group("configs")
-            _dataset(group, "species", configs, "index into the alloy's elements")
-            _dataset(group, "energy", config_energy, TOTAL_ENERGY + "; NaN for empty slots")
+            if configs is not None:
+                group = f.create_group("configs")
+                _dataset(group, "species", configs, "index into the alloy's elements")
+                _dataset(group, "energy", config_energy, TOTAL_ENERGY + "; NaN for empty slots")
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+    os.replace(part, path)
 
 
 def load_wang_landau(path):
