@@ -387,11 +387,10 @@ def sample(mdl, rng, walkers, e_min, bin_width, n_bins, ln_g, n_burn, n_samples,
     samples : pandas.DataFrame
         One row per sample, with columns `energy` (meV, total), `asro` (one
         (n_shells, n_species, n_species) array per row) and `ln_g`.
-    configs : (n_bins, configs_per_bin, n_sites) ndarray
-        Kept configurations, returned only if `configs_per_bin` > 0.
-    config_energy : (n_bins, configs_per_bin) ndarray
-        Their energies, meV, total; NaN for empty slots. Returned only if
-        `configs_per_bin` > 0.
+    configs : (n_bins, configs_per_bin, n_sites) ndarray or None
+        Kept configurations; None if `configs_per_bin` is 0.
+    config_energy : (n_bins, configs_per_bin) ndarray or None
+        Their energies, meV, total; NaN for empty slots. None if `configs_per_bin` is 0.
     """
     species = walkers[0][0]
     energy = hamiltonian.total_energy(species=species, neighbours=mdl.neighbours,
@@ -400,10 +399,13 @@ def sample(mdl, rng, walkers, e_min, bin_width, n_bins, ln_g, n_burn, n_samples,
     asro = {"asro": lambda s: observables.warren_cowley(
         species=s, neighbours=mdl.neighbours, shell_of_column=mdl.shell_of_column,
         n_species=mdl.n_species)}
-    return callers.wang_landau_sampler(
+    result = callers.wang_landau_sampler(
         species=species, energy=energy, rng=rng, model=mdl, e_min=e_min,
         bin_width=bin_width, n_bins=n_bins, ln_g=ln_g, n_burn=n_burn, n_samples=n_samples,
         observables=asro, configs_per_bin=configs_per_bin)
+    if configs_per_bin == 0:
+        return result, None, None
+    return result
 
 
 def save(settings, n_walkers, n_sites, e_min, bin_width, ln_g, halving_sweeps,
@@ -430,9 +432,9 @@ def save(settings, n_walkers, n_sites, e_min, bin_width, ln_g, halving_sweeps,
         Sweeps per walker and log f at each halving and at the end, from `estimate_ln_g`.
     samples : pandas.DataFrame
         The sampler's trajectory, from `sample`.
-    configs : (n_bins, configs_per_bin, n_sites) ndarray
-        Kept configurations, from `sample`.
-    config_energy : (n_bins, configs_per_bin) ndarray
+    configs : (n_bins, configs_per_bin, n_sites) ndarray or None
+        Kept configurations, from `sample`; None stores none.
+    config_energy : (n_bins, configs_per_bin) ndarray or None
         Their energies, meV, total; NaN for empty slots.
     """
     paths, annealing = settings["run"], settings["annealing"]
