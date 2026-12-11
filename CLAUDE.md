@@ -25,8 +25,10 @@ Everyday:
 - Numba `@njit` functions take only arrays, scalars and tuples, not arbitrary Python objects.
 - Keep the module list in `src/pybrawl/__init__.py` in sync when modules are added or removed.
 - Commit messages: short, past tense (e.g. "Adjusted docstring").
-- Docstrings brief: one or two lines on what a function returns or a test checks. Tolerances,
-  measured errors and derivations go in comments, not docstrings.
+- Docstrings in NumPy style: a one-line summary, then Parameters/Returns (with shapes and units)
+  and Raises for public functions; private helpers get the summary line only. Test docstrings
+  stay one or two lines on what the test checks. Tolerances, measured errors and derivations go
+  in comments, not docstrings.
 - In tests as well as user centric parts, pass arguments by name in every call to pybrawl functions and test helpers
   (`callers.wang_landau(starts=..., rng=rng, model=mdl, ...)`).
 
