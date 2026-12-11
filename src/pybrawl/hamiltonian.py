@@ -82,7 +82,8 @@ def delta_energy_swap(species, neighbours, shell_of_column, V, i, j):
 def delta_energy_flip(species, neighbours, shell_of_column, V, i, new_species):
     """Return the energy change from changing the species on site i to `new_species`.
 
-    `species` is not changed.
+    In a box too small for its shells, site i is its own neighbour; each such column
+    counts half a bond, as in `total_energy`. `species` is not changed.
 
     Parameters
     ----------
@@ -116,6 +117,9 @@ def delta_energy_flip(species, neighbours, shell_of_column, V, i, new_species):
         n = neighbours[i, k]
         if n != i:
             delta += V[s, b, species[n]] - V[s, a, species[n]]
+        else:
+            # A self-column is a bond of i with itself, half counted in total_energy.
+            delta += 0.5 * (V[s, b, b] - V[s, a, a])
 
     return delta
 
