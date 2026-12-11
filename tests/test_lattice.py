@@ -140,6 +140,36 @@ def test_ising_ground_3d():
     assert np.isclose(builtin_energy(shells, species), expected)
 
 
+@pytest.mark.parametrize(("name", "lengths", "n_shells"),
+                         [("cubic", (3, 3, 1), 1), ("fcc", (1, 1, 1), 2)])
+def test_flip_delta_with_self_neighbours(name, lengths, n_shells):
+    """delta_energy_flip matches the total-energy difference in a box where sites are their
+    own neighbours."""
+    shells = lattice.shell_neighbours_3d(lengths=lengths, n_shells=n_shells, name=name)
+    sites = np.arange(shells.table.shape[0])[:, None]
+    assert np.any(shells.table == sites)   # the case under test
+    rng = np.random.default_rng(0)
+    V = rng.normal(size=(n_shells, 3, 3))
+    V = (V + V.transpose(0, 2, 1)) / 2
+    species = rng.integers(0, 3, size=shells.table.shape[0]).astype(np.int8)
+
+    def total(s):
+        return hamiltonian.total_energy(species=s, neighbours=shells.table,
+                                        shell_of_column=shells.shell_of_column, V=V)
+
+    for _ in range(100):
+        i = int(rng.integers(len(species)))
+        new = int((species[i] + rng.integers(1, 3)) % 3)
+        flipped = species.copy()
+        flipped[i] = new
+        delta = hamiltonian.delta_energy_flip(
+            species=species, neighbours=shells.table, shell_of_column=shells.shell_of_column,
+            V=V, i=i, new_species=new)
+        # Sums of O(1) pair energies: agreement to 1e-9 meV is rounding only.
+        assert abs(delta - (total(flipped) - total(species))) < 1e-9
+        species = flipped
+
+
 # Site positions
 
 
