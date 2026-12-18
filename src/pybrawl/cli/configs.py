@@ -80,7 +80,7 @@ def main(argv=None):
                     "most likely.")
     parser.add_argument("database", type=Path, help="the HDF5 file written by pybrawl-run")
     parser.add_argument("--lattice-constant", type=float, required=True, metavar="A",
-                        help="cubic lattice constant in angstrom")
+                        help="lattice constant a in angstrom")
     parser.add_argument("--n", type=int, default=50,
                         help="configurations to write (default 50); all kept if fewer")
     parser.add_argument("--out", type=Path,

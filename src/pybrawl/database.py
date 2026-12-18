@@ -102,10 +102,13 @@ def save_wang_landau(path, alloy_file, lengths, n_sites, e_min, bin_width, n_bin
             f.create_group("alloy").attrs["toml"] = toml
 
             # Site positions in the order of the species arrays, ready to build structures from.
-            name = alloy.alloy_from_text(toml, source=str(alloy_file)).lattice
-            site_positions = (lattice.site_positions_3d if len(lengths) == 3
-                              else lattice.site_positions_2d)
-            positions, supercell = site_positions(lengths=lengths, name=name)
+            spec = alloy.alloy_from_text(toml, source=str(alloy_file))
+            name = spec.lattice
+            if len(lengths) == 3:
+                positions, supercell = lattice.site_positions_3d(
+                    lengths=lengths, name=name, c_over_a=spec.c_over_a)
+            else:
+                positions, supercell = lattice.site_positions_2d(lengths=lengths, name=name)
             if len(positions) != n_sites:
                 raise ValueError(f"{name} with lengths {tuple(lengths)} has {len(positions)} "
                                  f"sites, but n_sites is {n_sites}")

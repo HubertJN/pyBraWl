@@ -42,6 +42,10 @@ def any_pair(species, neighbours, site, u, n_species):
 def nearest_neighbour(species, neighbours, site, u, n_species):
     """Propose swapping `site` with a uniformly random nearest neighbour (Kawasaki dynamics).
 
+    The partner comes from the first shell only. On hcp away from the ideal axial ratio
+    that is 6 of the 12 close neighbours, and above the ideal ratio all 6 lie in the basal
+    plane, so every basal layer keeps its composition and the layers never exchange atoms.
+
     Parameters
     ----------
     species : (n_sites,) ndarray of int8

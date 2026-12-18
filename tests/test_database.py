@@ -143,3 +143,76 @@ def test_failed_save_keeps_earlier_file(tmp_path):
 
     assert path.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["run.h5"]
+
+
+# hcp away from the ideal axial ratio, where shell 1 is two shells of 6 neighbours.
+HCP_ALLOY = """
+[alloy]
+elements    = ["A", "B"]
+composition = [0.5, 0.5]
+lattice     = "hcp"
+c_over_a    = 1.58
+
+[interactions]
+
+[[interactions.shells]]
+shell = 1
+V = [[10.0, -10.0], [-10.0, 10.0]]
+
+[[interactions.shells]]
+shell = 2
+V = [[10.0, -10.0], [-10.0, 10.0]]
+
+[[interactions.shells]]
+shell = 3
+V = [[-5.0, 5.0], [5.0, -5.0]]
+"""
+
+
+def short_hcp_run(alloy_file):
+    """Return a short run of the alloy in `alloy_file` on 2 x 2 x 2 hcp: its Model, the
+    Wang-Landau arguments and outputs, and the sampler's samples."""
+    spec = alloy.load_alloy(path=alloy_file)
+    shells = lattice.shell_neighbours_3d(lengths=LENGTHS, n_shells=spec.n_shells,
+                                         name=spec.lattice, c_over_a=spec.c_over_a)
+    mdl = model.Model(kind="swap", move=model.any_pair, V=spec.pair_matrices(),
+                      shell_table=shells)
+    rng = np.random.default_rng(0)
+    species = spec.initial_species(n_sites=mdl.n_sites, rng=rng)
+    energy = hamiltonian.total_energy(species=species, neighbours=shells.table,
+                                      shell_of_column=shells.shell_of_column, V=mdl.V)
+    # Every energy of these 16 atoms lies between -560 and 480 meV.
+    wl = {"e_min": -600.0, "bin_width": 20.0, "n_bins": 60}
+
+    ln_g, halving_sweeps, halving_log_f, walkers = callers.wang_landau(
+        starts=[(species, energy)] * 2, rng=rng, model=mdl, log_f_fin=0, max_sweeps=8_000,
+        progress=False, **wl
+    )
+    samples = callers.wang_landau_sampler(
+        species=walkers[0][0], energy=walkers[0][1], rng=rng, model=mdl, ln_g=ln_g,
+        n_burn=100, n_samples=1_000, progress=False, **wl
+    )
+    wl |= {"ln_g": ln_g, "halving_sweeps": halving_sweeps, "halving_log_f": halving_log_f}
+    return mdl, wl, samples
+
+
+def test_round_trip_hcp_axial_ratio(tmp_path):
+    """A run on hcp with c_over_a = 1.58 stores the positions and box of that axial ratio,
+    not the ideal one, and loads the ratio back with the alloy."""
+    alloy_file = tmp_path / "hcp.toml"
+    alloy_file.write_text(HCP_ALLOY)
+    mdl, wl, samples = short_hcp_run(alloy_file=alloy_file)
+    path = tmp_path / "run.h5"
+
+    database.save_wang_landau(path=path, alloy_file=alloy_file, lengths=LENGTHS,
+                              n_sites=mdl.n_sites, samples=samples, **wl)
+    run = database.load_wang_landau(path=path)
+
+    positions, supercell = lattice.site_positions_3d(lengths=LENGTHS, name="hcp",
+                                                     c_over_a=1.58)
+    ideal_positions, _ = lattice.site_positions_3d(lengths=LENGTHS, name="hcp")
+    assert run["lattice"] == "hcp"
+    assert run["alloy"].c_over_a == 1.58
+    assert np.array_equal(run["positions"], positions)
+    assert np.array_equal(run["supercell"], supercell)
+    assert not np.array_equal(run["positions"], ideal_positions)

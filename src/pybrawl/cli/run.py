@@ -220,7 +220,7 @@ def setup(alloy_file, lengths, seed):
     """
     spec = alloy.load_alloy(path=alloy_file)
     shells = lattice.shell_neighbours_3d(lengths=tuple(lengths), n_shells=spec.n_shells,
-                                         name=spec.lattice)
+                                         name=spec.lattice, c_over_a=spec.c_over_a)
     mdl = model.Model(kind="swap", move=model.any_pair, V=spec.pair_matrices(),
                       shell_table=shells)
     print(alloy.describe_run(alloy=spec, lengths=lengths, shell_table=shells))

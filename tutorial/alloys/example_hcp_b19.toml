@@ -1,0 +1,30 @@
+# Illustrative 2-element equiatomic alloy on hcp -- NOT measured values.
+# Orders into the B19 structure (prototype AuCd): in every basal plane, rows of A
+# alternate with rows of B. Transition temperature is around 500 K.
+#
+# Shell 1 (12 nearest neighbours) favours unlike pairs. B19 has 8 unlike neighbours out of
+# 12, the most that hcp allows, but it shares that count with other structures. Shell 2
+# (6 neighbours, in the adjacent planes) favours like pairs and singles B19 out: it is the
+# only equiatomic arrangement in which every shell-2 pair is alike.
+
+[alloy]
+name        = "hcp B19 former"
+elements    = ["A", "B"]
+composition = [0.5, 0.5]
+lattice     = "hcp"
+# c_over_a  = 1.58   # optional axial ratio; left out, it is the ideal sqrt(8/3).
+#                    # Any other value splits shell 1 into two shells of 6 neighbours, so
+#                    # this file would then need three matrices instead of two.
+
+[interactions]
+units = "meV"
+
+[[interactions.shells]]
+shell = 1
+V = [[ 10.0, -10.0],
+     [-10.0,  10.0]]
+
+[[interactions.shells]]
+shell = 2
+V = [[-5.0,  5.0],
+     [ 5.0, -5.0]]

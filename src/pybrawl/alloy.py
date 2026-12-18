@@ -38,6 +38,8 @@ class Alloy:
         Energy units of the pair matrices; always "meV".
     path : str
         File the alloy was read from, or the `source` given to `alloy_from_text`.
+    c_over_a : float or None
+        Axial ratio of an hcp lattice; None for the ideal sqrt(8/3) and for other lattices.
     """
 
     name: str
@@ -47,6 +49,7 @@ class Alloy:
     shells: dict
     units: str
     path: str
+    c_over_a: float | None = None
 
     @property
     def n_species(self):
@@ -163,6 +166,8 @@ class Alloy:
                 f"{x:.6g}" for x in self.realised_composition(species)
             )
         fields["alloy_lattice"] = self.lattice
+        if self.c_over_a is not None:
+            fields["c_over_a"] = f"{self.c_over_a:.10g}"
         fields["n_shells"] = self.n_shells
 
         return fields
@@ -192,9 +197,12 @@ def describe_run(alloy, lengths, shell_table):
         for d, z in zip(shell_table.shell_distances, shell_table.shell_sizes)
     )
     elements = "-".join(alloy.elements)
+    name = alloy.lattice
+    if alloy.c_over_a is not None:
+        name += f" (c/a = {alloy.c_over_a:.6g})"
 
     lines = [
-        (f"{elements} on {alloy.lattice}, {shell_table.n_basis} site(s)/cell, "
+        (f"{elements} on {name}, {shell_table.n_basis} site(s)/cell, "
          f"{sizes} cells -> {n_sites} atoms"),
         f"{alloy.n_shells} interaction shell(s): {shells}",
     ]
@@ -312,6 +320,16 @@ def _alloy_from_doc(doc, path):
             f"{tuple(lattice_module.LATTICES_3D)} or {tuple(lattice_module.LATTICES_2D)}"
         )
 
+    c_over_a = alloy.get("c_over_a")
+    if c_over_a is not None:
+        if lattice != "hcp":
+            raise ValueError(f"{path}: 'c_over_a' is only meaningful for the hcp lattice, "
+                             f"not {lattice!r}")
+        if not _is_number(c_over_a) or not np.isfinite(c_over_a) or c_over_a <= 0:
+            raise ValueError(f"{path}: 'c_over_a' must be a positive number, "
+                             f"got {c_over_a!r}")
+        c_over_a = float(c_over_a)
+
     units = interactions.get("units", "meV")
     if units != "meV":
         raise ValueError(f"{path}: 'units' must be 'meV', got {units!r}")
@@ -370,4 +388,5 @@ def _alloy_from_doc(doc, path):
         shells=shells,
         units=units,
         path=path,
+        c_over_a=c_over_a,
     )

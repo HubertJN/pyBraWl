@@ -62,7 +62,7 @@ pybrawl-configs runs/alticrmo_run.h5 --lattice-constant 3.1
 ```
 From the configurations kept in each energy bin, this selects 50 spread evenly over the energy range. They are written to a single extended XYZ file, `runs/alticrmo_run_configs.xyz`, with one frame per configuration sorted by energy. The file can be viewed using, _e.g._, OVITO or ASE.
 
-Positions and the simulation box are in ångström, and are scaled by the cubic lattice constant, `--lattice-constant`. This option is required, as the lattice constant is not specified in the alloy file. The value of 3.1 Å used here is an estimate for bcc AlTiCrMo.
+Positions and the simulation box are in ångström, and are scaled by the lattice constant $a$, `--lattice-constant`. This option is required, as the lattice constant is not specified in the alloy file. The value of 3.1 Å used here is an estimate for bcc AlTiCrMo.
 
 The command also prints a table with one row per configuration, and writes it to `runs/alticrmo_run_configs.csv`. Two of its rows are:
 ```
@@ -83,7 +83,7 @@ The available options are:
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--lattice-constant A` | Cubic lattice constant, in ångström | Required |
+| `--lattice-constant A` | Lattice constant $a$, in ångström | Required |
 | `--n N` | Number of configurations to write | `50` |
 | `--out FILE` | The XYZ file. The table is written beside it, with the extension `.csv` | `<database name>_configs.xyz` beside the database |
 | `--t-min K`, `--t-max K` | Temperature range for the most likely temperature, in kelvin | `T_min` and `T_max` of the run |
@@ -117,7 +117,7 @@ A sweep is one proposed move per atom. Each move swaps a pair of atoms, so the c
 
 ### Alloy file
 
-The alloy file contains the elements, their composition, the lattice (`cubic`, `bcc` or `fcc`) and the pair interactions. For each coordination shell, starting from the nearest neighbours, the interactions are given as a symmetric matrix, $V$, in meV per bond. For example:
+The alloy file contains the elements, their composition, the lattice (`cubic`, `bcc`, `fcc` or `hcp`) and the pair interactions. For each coordination shell, starting from the nearest neighbours, the interactions are given as a symmetric matrix, $V$, in meV per bond. For example:
 ```toml
 [alloy]
 name        = "Copper Zinc"
@@ -133,6 +133,8 @@ shell = 1
 V = [[ 25.1, -25.1],
      [-25.1,  25.1]]
 ```
+
+The `hcp` lattice is built from the primitive hexagonal cell, which has two sites, so `lengths = [4, 4, 4]` gives 128 atoms. Its axial ratio, $c/a$, is set by the optional `c_over_a` key of `[alloy]` and defaults to the ideal value, $\sqrt{8/3} \approx 1.633$. Shells are ordered by distance alone. At the ideal ratio the 12 nearest neighbours share one matrix. At any other ratio they split into two shells of six, those in the same basal plane and those in the adjacent planes, with the closer set first: the adjacent planes below the ideal ratio and the basal plane above it. `pybrawl-run` prints the distance and coordination number of every shell, which shows the order in use. [`alloys/example_hcp_b19.toml`](alloys/example_hcp_b19.toml) is a two-shell example that orders into the B19 structure near 500 K.
 
 Further examples can be found in the `alloys` directory.
 

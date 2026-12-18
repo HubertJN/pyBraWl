@@ -31,7 +31,7 @@ where $n(i)$ denotes the set of lattice sites which are $n$ th nearest-neighbour
 
 ## Features
 
-- Simple cubic, bcc and fcc lattices with any number of coordination shells, and a nearest-neighbour square lattice in 2D.
+- Simple cubic, bcc, fcc and hcp lattices with any number of coordination shells, hcp with any axial ratio, and a nearest-neighbour square lattice in 2D.
 - Alloys with any number of species, defined in TOML files.
 - Atom swaps (any pair, or nearest neighbours) at fixed composition, or single-site species changes (flips).
 - Sampling algorithms:
