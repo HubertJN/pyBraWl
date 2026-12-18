@@ -234,11 +234,15 @@ def shell_offsets_3d(cell, basis, n_shells):
         raise ValueError(f"n_shells must be at least 1, got {n_shells}")
 
     n_basis = basis.shape[0]
+    # Distance between opposite faces of the cell along each axis. It equals the length of
+    # the cell vector only when the cell is orthogonal.
+    spacings = 1.0 / np.linalg.norm(np.linalg.inv(cell), axis=0)
     radius = 1
     while True:
         # A shell is only trustworthy if it lies strictly inside the search box, since a
-        # larger radius could still contribute to it.
-        safe = radius * min(np.linalg.norm(v) for v in cell)
+        # larger radius could still contribute to it. The box reaches `radius` face
+        # spacings from the origin.
+        safe = radius * spacings.min()
         per_basis, sizes, distances = [], None, None
         complete = True
 

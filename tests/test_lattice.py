@@ -206,3 +206,44 @@ def test_site_positions_square():
 
     assert np.array_equal(supercell, np.diag(lengths))
     check_positions(positions=positions, supercell=supercell, shells=shells)
+
+
+# Shell search on a non-orthogonal cell
+
+
+def brute_force_shells(cell, basis, n_shells, reach):
+    """Shell sizes and radii seen by basis atom 0, counted over all cells within `reach`."""
+    grid = np.stack(np.meshgrid(*[np.arange(-reach, reach + 1)] * 3, indexing="ij"),
+                    axis=-1).reshape(-1, 3)
+    squared = np.concatenate(
+        [np.sum(((grid + basis[b] - basis[0]) @ cell) ** 2, axis=1) for b in range(len(basis))]
+    )
+    squared = np.sort(squared[squared > 1e-9])
+    # Shells of the cells tested here are at least 1e-3 apart in squared distance, so 1e-9
+    # separates them cleanly from rounding.
+    distinct = squared[np.concatenate([[True], np.diff(squared) > 1e-9])][:n_shells]
+    sizes = [int(np.sum(np.abs(squared - d2) <= 1e-9)) for d2 in distinct]
+
+    return sizes, np.sqrt(distinct)
+
+
+@pytest.mark.parametrize("c_over_a", [1.5, 1.58, np.sqrt(8 / 3)])
+def test_shell_offsets_hexagonal_cell(c_over_a):
+    """The first 18 shells of a two-site hexagonal cell match a brute-force count, which
+    needs the search to look beyond the shortest cell vector."""
+    cell = np.array([[1.0, 0.0, 0.0],
+                     [-0.5, np.sqrt(3) / 2, 0.0],
+                     [0.0, 0.0, c_over_a]])
+    basis = np.array([[0.0, 0.0, 0.0],
+                      [1 / 3, 2 / 3, 0.5]])
+    n_shells = 18
+
+    # Shell 18 lies within 3.3 lattice constants and 8 cells reach 6.9, so the brute-force
+    # count is complete.
+    sizes, distances = brute_force_shells(cell=cell, basis=basis, n_shells=n_shells, reach=8)
+    _, shell_sizes, shell_distances = lattice.shell_offsets_3d(cell=cell, basis=basis,
+                                                               n_shells=n_shells)
+
+    assert shell_sizes.tolist() == sizes
+    # Both radii are square roots of sums of a few O(1) products: 1e-12 is rounding only.
+    assert np.allclose(shell_distances, distances, rtol=0, atol=1e-12)
